@@ -308,6 +308,7 @@ const GAMES = {
             first = null;
             pairs++;
             if (pairs === SYMBOLS.length) {
+              if (window.GameScores) GameScores.finish('memory', moves);
               api.setStatus('All pairs found in ' + moves + ' moves! Press Restart to play again.');
             }
           } else {
@@ -756,8 +757,17 @@ const GAMES = {
 function openGame(key) {
   if (!GAMES[key]) return;
   currentKey = key;
+  window.pageGameUrl = null;
   document.getElementById('gameTitle').textContent = GAMES[key].title;
   document.getElementById('gameHowto').textContent = GAMES[key].howto;
+  document.querySelector('.cabinet').classList.remove('wide');
+  document.getElementById('canvasScreen').hidden = false;
+  document.getElementById('gameFrameWrap').hidden = true;
+  document.getElementById('gameFrame').src = 'about:blank';
+  document.getElementById('gameScore').hidden = false;
+  document.getElementById('gameBest').hidden = false;
+  document.getElementById('gameStatus').hidden = false;
+  document.getElementById('gameOpenTab').hidden = true;
   document.getElementById('gameModal').hidden = false;
   startGame();
 }
@@ -773,6 +783,8 @@ function stopRunning() {
 
 function closeGame() {
   stopRunning();
+  window.pageGameUrl = null;
+  document.getElementById('gameFrame').src = 'about:blank';
   document.getElementById('gameModal').hidden = true;
 }
 
@@ -793,7 +805,10 @@ function startGame() {
     W: GAME_W,
     H: GAME_H,
     keys: state.keys,
-    setScore(text) { scoreEl.textContent = text; },
+    setScore(text) {
+      scoreEl.textContent = text;
+      if (window.GameScores) GameScores.seeScore(text);
+    },
     setStatus(text) { statusEl.textContent = text; },
     onKey(fn) { state.keyHandlers.push(fn); },
     onClick(fn) { state.clickHandlers.push(fn); },
@@ -817,6 +832,7 @@ function startGame() {
 
   scoreEl.textContent = 'Score: 0';
   statusEl.textContent = '';
+  if (window.GameScores) GameScores.start();
   ctx.fillStyle = NAVY;
   ctx.fillRect(0, 0, GAME_W, GAME_H);
   def.start(api);
@@ -863,5 +879,13 @@ document.getElementById('gameCanvas').addEventListener('mousemove', (e) => {
 
 document.getElementById('gameClose').addEventListener('click', closeGame);
 document.getElementById('gameRestart').addEventListener('click', () => {
+  if (window.pageGameUrl) {
+    // A big game page is open: reload the frame.
+    const frame = document.getElementById('gameFrame');
+    const url = window.pageGameUrl;
+    frame.src = 'about:blank';
+    setTimeout(() => { frame.src = url; }, 40);
+    return;
+  }
   if (currentKey) startGame();
 });
