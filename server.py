@@ -59,7 +59,7 @@ def user_json(conn, user_id):
     if row is None:
         return None
     if row["role"] == "dev":
-        # The developer can play every game without buying it.
+        # The shop owner can play every game without buying it.
         owned = [r["id"] for r in conn.execute("SELECT id FROM products ORDER BY id")]
     else:
         owned = [r["product_id"] for r in conn.execute(
@@ -183,7 +183,7 @@ class ShopHandler(BaseHTTPRequestHandler):
             if product is None:
                 return self.send_json(404, {"error": "This game does not exist."})
             if user["role"] == "dev":
-                return self.send_json(400, {"error": "The developer already owns every game."})
+                return self.send_json(400, {"error": "The shop owner already owns every game."})
 
             already = conn.execute(
                 "SELECT id FROM orders WHERE user_id = ? AND product_id = ?",
@@ -207,7 +207,7 @@ class ShopHandler(BaseHTTPRequestHandler):
         with closing(connect()) as conn:
             user = self.get_user(conn)
             if user is None or user["role"] != "dev":
-                return self.send_json(403, {"error": "Only the developer can change prices."})
+                return self.send_json(403, {"error": "Only the shop owner can change prices."})
 
             product_id = to_int(data.get("product_id"))
             price = to_int(data.get("price"))

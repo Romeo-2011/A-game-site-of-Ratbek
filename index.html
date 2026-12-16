@@ -27,7 +27,7 @@
           and play it right in your browser.
         </p>
         <ul class="hero-tags">
-          <li>6 real games</li>
+          <li>8 real games</li>
           <li>Play money only</li>
           <li>Built by Romeo</li>
         </ul>
@@ -57,7 +57,7 @@
       </form>
     </section>
 
-    <!-- staff room: only the developer sees this (filled by js/devpanel.js) -->
+    <!-- price panel: only the shop owner sees this -->
     <section id="devPanel" class="panel dev-panel" hidden></section>
 
     <!-- the shop shelf: all games come from the database -->
@@ -87,15 +87,22 @@
         <button id="gameClose" class="btn btn-small btn-ghost" type="button">✕ Close</button>
       </div>
       <p id="gameHowto" class="howto"></p>
-      <div class="screen">
+      <div class="screen" id="canvasScreen">
         <canvas id="gameCanvas" width="480" height="480"></canvas>
+      </div>
+      <div class="game-frame-wrap" id="gameFrameWrap" hidden>
+        <iframe id="gameFrame" title="Game" allow="fullscreen; clipboard-write" allowfullscreen></iframe>
       </div>
       <div class="cabinet-bottom">
         <div class="game-meta">
           <span id="gameScore" class="score">Score: 0</span>
+          <span id="gameBest" class="best">Best: —</span>
           <span id="gameStatus" class="status"></span>
         </div>
-        <button id="gameRestart" class="btn btn-small btn-primary" type="button">↻ Restart</button>
+        <div class="cabinet-actions">
+          <a id="gameOpenTab" class="btn btn-small btn-ghost" href="#" target="_blank" rel="noopener" hidden>↗ New tab</a>
+          <button id="gameRestart" class="btn btn-small btn-primary" type="button">↻ Restart</button>
+        </div>
       </div>
     </div>
   </div>
@@ -105,19 +112,88 @@
   <!-- libraries first, then the page script -->
   <script src="js/shop-api.js"></script>
   <script src="js/games.js"></script>
-  <script src="js/devpanel.js"></script>
   <script>
     // ============================================================
     // Page script: shows the shop, login, buying and the game box.
     // ============================================================
 
-    const GAME_ICONS = { 1: '🐍', 2: '🔢', 3: '🃏', 4: '🧱', 5: '❌', 6: '🚀' };
+    const GAME_ICONS = { 1: '🐍', 2: '🔢', 3: '🃏', 4: '🧱', 5: '❌', 6: '🚀', 7: '🧪', 8: '⚔️' };
     const GAME_KEYS = { 1: 'snake', 2: '2048', 3: 'memory', 4: 'bricks', 5: 'tictactoe', 6: 'space' };
+    const GAME_PAGES = { 7: 'games/elemental-lab.html', 8: 'games/pixel-boss-rush.html' };
+    const GAME_TITLES = { 7: '🧪 Elemental Alchemy Lab', 8: '⚔️ Pixel Boss Rush' };
+    const GAME_PAGE_HOWTO = {
+      7: 'Paint elements like sand, water, fire and acid on the canvas. Pick a preset experiment on top and watch the reactions.',
+      8: 'Pick a class and press ENTER ARENA. Fight the bosses with your AI allies, or copy the room link to play with friends. Open it in a new tab for the best view.',
+    };
 
     const state = {
       products: [],
       filter: 'all',
       user: ShopAPI.getUser(),
+    };
+
+    let currentProductId = null;
+
+    // ----- saved best scores for the logged-in player -----
+    // They are kept in this browser for each account, so logging out and in does not lose them.
+    window.GameScores = {
+      storageKey() {
+        return state.user ? 'monetaScores_' + state.user.id : null;
+      },
+      load() {
+        const key = this.storageKey();
+        if (!key) return {};
+        try {
+          return JSON.parse(localStorage.getItem(key)) || {};
+        } catch (err) {
+          return {};
+        }
+      },
+      start() {
+        this.showBest();
+      },
+      saveBest(gameKey, value, lowerIsBetter) {
+        const key = this.storageKey();
+        if (!key || !Number.isFinite(value)) return;
+        const all = this.load();
+        const old = all[gameKey];
+        const better = old === undefined || (lowerIsBetter ? value < old : value > old);
+        if (better) {
+          all[gameKey] = value;
+          try {
+            localStorage.setItem(key, JSON.stringify(all));
+          } catch (err) {
+            // The browser may block storage. The game still works, but the score is not saved.
+          }
+        }
+        this.showBest();
+      },
+      seeScore(text) {
+        if (currentKey === 'memory') return; // Memory Match is saved when all pairs are found.
+        let value = null;
+        if (currentKey === 'tictactoe') {
+          const m = /Wins\s+(\d+)/.exec(text);
+          value = m ? Number(m[1]) : null;
+        } else {
+          const m = /(\d+)/.exec(text);
+          value = m ? Number(m[1]) : null;
+        }
+        if (value !== null) this.saveBest(currentKey, value, false);
+      },
+      finish(gameKey, moves) {
+        if (gameKey === 'memory') this.saveBest('memory', moves, true);
+      },
+      showBest() {
+        const el = document.getElementById('gameBest');
+        if (!el) return;
+        const all = this.load();
+        const best = currentKey ? all[currentKey] : undefined;
+        if (best === undefined) {
+          el.textContent = currentKey === 'memory' ? 'Best: — moves' : 'Best: —';
+        } else {
+          el.textContent = currentKey === 'memory' ? 'Best: ' + best + ' moves' : 'Best: ' + best;
+        }
+      },
     };
 
     // Make text safe before we put it in HTML.
@@ -143,14 +219,21 @@
       document.getElementById('authBox').hidden = !!user;
 
       if (!user) {
-        box.innerHTML = '<span class="guest-note">Not logged in · browse only</span>';
+        box.innerHTML =
+          '<span class="guest-note">Not logged in · browse only</span>' +
+          '<button class="btn btn-small btn-light" id="topLogin" type="button">Log in</button>' +
+          '<a class="btn btn-small btn-yellow" href="register.html">Register</a>';
+        document.getElementById('topLogin').onclick = () => {
+          document.getElementById('authBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          document.getElementById('loginName').focus({ preventScroll: true });
+        };
         renderDevPanel([], loadProducts); // hides the panel
         return;
       }
 
       box.innerHTML =
         '<span class="hello">👋 <strong>' + escapeHtml(user.username) + '</strong></span>' +
-        (user.role === 'dev' ? '<span class="dev-badge">★ DEVELOPER</span>' : '') +
+        (user.role === 'dev' ? '<span class="dev-badge">★ OWNER</span>' : '') +
         '<span class="wallet" title="Your moneta">🪙 ' + user.moneta + '</span>' +
         '<button class="btn btn-small btn-light" id="logoutBtn" type="button">Log out</button>';
 
@@ -163,7 +246,7 @@
         toast('You are logged out.');
       };
 
-      // The developer sees the price panel (hidden for normal players).
+      // The shop owner sees the price panel (hidden for normal players).
       renderDevPanel(state.products, loadProducts);
     }
 
@@ -249,11 +332,49 @@
         toast('Buy this game first, then play it.');
         return;
       }
+      if (GAME_PAGES[id]) {
+        openPageGame(id);
+        return;
+      }
       if (!GAME_KEYS[id]) {
         toast('This game is not ready yet.');
         return;
       }
+      currentProductId = id;
       openGame(GAME_KEYS[id]);
+    }
+
+    // ----- opening a big game page in a frame inside the cabinet -----
+    function openPageGame(id) {
+      const url = GAME_PAGES[id];
+      const user = state.user;
+      if (!user) {
+        toast('Please log in first.');
+        return;
+      }
+      if (!user.owned.includes(id)) {
+        toast('Buy this game first, then play it.');
+        return;
+      }
+
+      stopRunning();
+      currentProductId = id;
+      window.pageGameUrl = url;
+      document.getElementById('gameTitle').textContent = GAME_TITLES[id];
+      document.getElementById('gameHowto').textContent = GAME_PAGE_HOWTO[id];
+      document.querySelector('.cabinet').classList.add('wide');
+      document.getElementById('canvasScreen').hidden = true;
+      document.getElementById('gameFrameWrap').hidden = false;
+      document.getElementById('gameScore').hidden = true;
+      document.getElementById('gameBest').hidden = true;
+      document.getElementById('gameStatus').hidden = true;
+      document.getElementById('gameOpenTab').hidden = false;
+      document.getElementById('gameOpenTab').href = url;
+      document.getElementById('gameModal').hidden = false;
+
+      const frame = document.getElementById('gameFrame');
+      frame.src = 'about:blank';
+      setTimeout(() => { if (window.pageGameUrl === url) frame.src = url; }, 30);
     }
 
     // ----- loading the products from the backend -----
@@ -294,6 +415,53 @@
       document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
       renderShop();
     });
+
+    // ----- small price panel (hidden for normal players) -----
+    function renderDevPanel(products, onSaved) {
+      const panel = document.getElementById('devPanel');
+      const user = ShopAPI.getUser();
+
+      if (!user || user.role !== 'dev' || !products.length) {
+        panel.hidden = true;
+        panel.innerHTML = '';
+        return;
+      }
+
+      panel.hidden = false;
+      panel.innerHTML =
+        '<h2>🛠️ Price panel</h2>' +
+        '<p>Type a new price in moneta and press Save. The new price is stored in the database and every player sees it.</p>' +
+        '<div class="dev-grid">' +
+          products.map((p) =>
+            '<div class="dev-row">' +
+              '<span class="dev-icon">' + (GAME_ICONS[p.id] || '🎮') + '</span>' +
+              '<label for="price-' + p.id + '">' + escapeHtml(p.name) + '</label>' +
+              '<input id="price-' + p.id + '" type="number" min="0" max="100000" step="1" value="' + p.price + '">' +
+              '<button class="btn btn-small btn-yellow" data-save="' + p.id + '" type="button">Save</button>' +
+            '</div>'
+          ).join('') +
+        '</div>';
+
+      panel.querySelectorAll('[data-save]').forEach((btn) => {
+        btn.onclick = async () => {
+          const id = Number(btn.dataset.save);
+          const price = Number(document.getElementById('price-' + id).value);
+
+          if (!Number.isInteger(price) || price < 0 || price > 100000) {
+            toast('Price must be a whole number from 0 to 100000.');
+            return;
+          }
+
+          try {
+            const updated = await ShopAPI.setPrice(id, price);
+            toast(updated.name + ' now costs ' + updated.price + ' 🪙');
+            await onSaved();
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      });
+    }
 
     // ----- start the page -----
     async function start() {
