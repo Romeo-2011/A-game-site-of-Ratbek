@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Terraria: Boss Rush Co-Op (4-Player Pixel Action)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #090b10;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        .pixel-font {
+            font-family: 'Press Start 2P', monospace;
+            letter-spacing: 0.04em;
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        .pixel-border {
+            box-shadow: 
+                0 -3px 0 0 #334155,
+                0 3px 0 0 #334155,
+                -3px 0 0 0 #334155,
+                3px 0 0 0 #334155,
+                0 6px 16px rgba(0,0,0,0.7);
+        }
+        .pixel-btn {
+            transition: transform 0.08s ease, filter 0.1s ease;
+            box-shadow: inset 0 -3px 0 rgba(0,0,0,0.35), inset 0 2px 0 rgba(255,255,255,0.2);
+        }
+        .pixel-btn:hover:not(:disabled) {
+            filter: brightness(1.12);
+            transform: translateY(-1px);
+        }
+        .pixel-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: inset 0 2px 0 rgba(0,0,0,0.4);
+        }
+        /* Custom scrollbar for boss list */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="relative flex items-center justify-center bg-slate-950">
+
+    <!-- FULLSCREEN GAME CANVAS -->
+    <canvas id="gameCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+
+    <!-- TOAST / NOTIFICATION BANNER -->
+    <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/95 border-2 border-amber-400 text-amber-200 px-4 py-2 rounded-lg text-xs pixel-font shadow-2xl">
+        Invite Link Copied!
+    </div>
+
+    <!-- TOP-RIGHT AUDIO & LEAVE CONTROLS -->
+    <div class="fixed top-3 right-3 z-40 flex items-center gap-2">
+        <button id="btnAudioToggle" class="pixel-btn bg-slate-800/90 border border-slate-600 text-slate-200 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5" title="Toggle Chiptune SFX">
+            <span id="audioIcon">🔊</span> <span class="hidden sm:inline">SFX</span>
+        </button>
+        <button id="btnLeaveMatch" class="hidden pixel-btn bg-rose-900/90 border border-rose-600 text-rose-100 px-3 py-2 rounded-lg text-xs font-bold">
+            Lobby
+        </button>
+    </div>
+
+    <!-- ==================== LOBBY / TITLE OVERLAY ==================== -->
+    <div id="lobbyOverlay" class="relative z-30 w-full max-w-5xl mx-auto p-3 sm:p-5 max-h-screen overflow-y-auto flex flex-col gap-4">
+        
+        <!-- HEADER BANNER -->
+        <div class="text-center bg-slate-900/90 backdrop-blur-md border-2 border-slate-700 rounded-xl p-4 sm:p-5 shadow-2xl">
+            <div class="inline-block px-3 py-1 mb-2 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
+                4-Player Online Co-Op & Solo Action RPG
+            </div>
+            <h1 class="pixel-font text-xl sm:text-3xl md:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-emerald-300 to-cyan-300 drop-shadow">
+                PIXEL BOSS RUSH
+            </h1>
+            <p class="text-slate-400 text-xs sm:text-sm mt-2">
+                Slay 10 Legendary Bosses • Team up via Invite Link • Master 4 Unique Classes
+            </p>
+        </div>
+
+        <!-- MAIN LOBBY GRID -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            
+            <!-- LEFT COLUMN: HERO & CLASS SELECTION (7 cols) -->
+            <div class="lg:col-span-7 bg-slate-900/90 backdrop-blur-md border-2 border-slate-700 rounded-xl p-4 flex flex-col gap-4 shadow-xl">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                        <label class="text-[11px] uppercase tracking-wider text-slate-400 font-bold block mb-1">Hero Name</label>
+                        <input id="playerNameInput" type="text" maxlength="14" placeholder="Enter Name..."
+                            class="bg-slate-950 border border-slate-600 focus:border-amber-400 outline-none rounded-lg px-3 py-2 text-sm font-bold text-white w-full sm:w-56">
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[11px] text-slate-400 block">Connection Status</span>
+                        <span id="netStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Connecting...
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 4 CLASSES GRID -->
+                <div>
+                    <label class="text-[11px] uppercase tracking-wider text-slate-400 font-bold block mb-2">Choose Your Class</label>
+                    <div id="classGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- SELECTED CLASS DETAILS -->
+                <div id="classDetailsBox" class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-col gap-2">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: PARTY ROOM & BOSS SELECTION (5 cols) -->
+            <div class="lg:col-span-5 bg-slate-900/90 backdrop-blur-md border-2 border-slate-700 rounded-xl p-4 flex flex-col justify-between gap-4 shadow-xl">
+                
+                <!-- ROOM & INVITE LINK -->
+                <div class="flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Co-Op Party Room</span>
+                        <span id="roomCodeDisplay" class="pixel-font text-xs text-amber-300 bg-slate-950 px-2.5 py-1 rounded border border-slate-700">ROOM: ----</span>
+                    </div>
+
+                    <!-- SHAREABLE LINK BOX -->
+                    <div class="flex gap-1.5">
+                        <input id="inviteLinkInput" type="text" readonly
+                            class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-300 flex-1 truncate outline-none">
+                        <button id="btnCopyLink" class="pixel-btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-lg whitespace-nowrap">
+                            Copy Link
+                        </button>
+                    </div>
+
+                    <!-- JOIN OTHER ROOM -->
+                    <div class="flex gap-1.5">
+                        <input id="joinCodeInput" type="text" maxlength="8" placeholder="Enter Friend's Room Code..."
+                            class="bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-lg px-2.5 py-1.5 text-xs text-white flex-1 outline-none uppercase">
+                        <button id="btnJoinRoom" class="pixel-btn bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs px-3 py-1.5 rounded-lg">
+                            Join
+                        </button>
+                    </div>
+
+                    <!-- PARTY SLOTS (UP TO 4 PLAYERS) -->
+                    <div class="mt-1">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Party Members (Max 4)</span>
+                            <label class="flex items-center gap-1.5 text-xs text-emerald-300 cursor-pointer">
+                                <input id="toggleBotsCheckbox" type="checkbox" checked class="accent-emerald-500 w-3.5 h-3.5">
+                                <span>Fill empty slots with AI Allies</span>
+                            </label>
+                        </div>
+                        <div id="partyList" class="grid grid-cols-1 gap-1.5">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BOSS STAGE SELECTOR & START -->
+                <div class="border-t border-slate-800 pt-3 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Starting Boss (1 - 10)</label>
+                        <span id="bossDifficultyBadge" class="text-[11px] font-bold text-rose-400">Stage 1</span>
+                    </div>
+                    <select id="bossSelectDropdown" class="bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-xs sm:text-sm font-bold text-amber-200 outline-none">
+                        <!-- Populated by JS -->
+                    </select>
+
+                    <button id="btnStartGame" class="pixel-btn w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 pixel-font text-xs sm:text-sm font-bold shadow-lg mt-1">
+                        ⚔️ ENTER ARENA
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTROLS BAR -->
+        <div class="bg-slate-900/85 border border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[11px] text-slate-300">
+            <span><strong class="text-amber-300">A / D</strong> Move</span>
+            <span><strong class="text-amber-300">W / SPACE</strong> Double Jump</span>
+            <span><strong class="text-amber-300">MOUSE</strong> Aim & Primary Attack</span>
+            <span><strong class="text-cyan-300">Q</strong> Signature Skill</span>
+            <span><strong class="text-emerald-300">E</strong> Mobility / Utility</span>
+            <span><strong class="text-purple-300">R</strong> Ultimate Ability</span>
+            <span><strong class="text-rose-300">STAND NEAR ORB</strong> Revive Ally</span>
+        </div>
+    </div>
+
+    <!-- ==================== IN-GAME HUD OVERLAY ==================== -->
+    <div id="gameHud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-4">
+        
+        <!-- TOP HUD: PARTY STATUS & BOSS HEALTH BAR -->
+        <div class="flex flex-col gap-2 w-full">
+            <!-- PARTY HEALTH BARS -->
+            <div id="hudPartyContainer" class="flex flex-wrap gap-2 max-w-3xl">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- BOSS HEALTH BAR (CENTERED) -->
+            <div id="bossHudContainer" class="w-full max-w-2xl mx-auto mt-1 bg-slate-950/85 border-2 border-slate-700 rounded-xl p-2 shadow-2xl">
+                <div class="flex items-center justify-between px-1 mb-1">
+                    <div class="flex items-center gap-2">
+                        <span id="hudBossStage" class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold uppercase">BOSS 1/10</span>
+                        <span id="hudBossName" class="pixel-font text-xs sm:text-sm text-amber-300">KING SLIME</span>
+                    </div>
+                    <span id="hudBossHpText" class="text-xs font-mono font-bold text-slate-300">2000 / 2000</span>
+                </div>
+                <div class="w-full h-4 bg-slate-900 rounded-lg overflow-hidden border border-slate-700 relative">
+                    <div id="hudBossHpBar" class="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-500 transition-all duration-100" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER BANNER FOR STAGE CLEAR / DEFEAT / VICTORY -->
+        <div id="centerBanner" class="hidden self-center bg-slate-950/90 border-2 border-amber-400 rounded-2xl px-6 py-5 text-center shadow-2xl pointer-events-auto max-w-md">
+            <h2 id="centerBannerTitle" class="pixel-font text-lg sm:text-2xl text-amber-300 mb-2">BOSS DEFEATED!</h2>
+            <p id="centerBannerSub" class="text-xs sm:text-sm text-slate-300 mb-4">Preparing next encounter...</p>
+            <div id="centerBannerActions" class="flex justify-center gap-3"></div>
+        </div>
+
+        <!-- BOTTOM HUD: LOCAL PLAYER VITALS & ABILITY COOLDOWNS + TOUCH CONTROLS -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 w-full max-w-5xl mx-auto">
+            
+            <!-- PLAYER HP & RESOURCE -->
+            <div class="bg-slate-950/90 border-2 border-slate-700 rounded-xl p-2.5 w-full sm:w-64 shadow-xl">
+                <div class="flex justify-between text-xs font-bold mb-1">
+                    <span id="hudLocalName" class="text-white">Hero</span>
+                    <span id="hudLocalHpText" class="text-emerald-400 font-mono">150/150</span>
+                </div>
+                <div class="w-full h-3 bg-slate-900 rounded overflow-hidden border border-slate-700 mb-2">
+                    <div id="hudLocalHpBar" class="h-full bg-emerald-500 transition-all duration-100" style="width: 100%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] font-bold mb-1">
+                    <span id="hudLocalResourceLabel" class="text-cyan-300">Stamina / Mana</span>
+                    <span id="hudLocalResourceText" class="text-cyan-300 font-mono">100/100</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900 rounded overflow-hidden border border-slate-700">
+                    <div id="hudLocalResourceBar" class="h-full bg-cyan-400 transition-all duration-100" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <!-- ABILITY SLOTS (LMB, Q, E, R) -->
+            <div id="hudAbilitiesBar" class="flex items-center gap-2 pointer-events-auto">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- MOBILE TOUCH CONTROLS (VISIBLE ON SMALL SCREENS) -->
+            <div class="flex sm:hidden items-center justify-between w-full pointer-events-auto pt-1">
+                <div class="flex gap-2">
+                    <button id="touchLeft" class="w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-600 text-white font-bold active:bg-slate-600">◀</button>
+                    <button id="touchRight" class="w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-600 text-white font-bold active:bg-slate-600">▶</button>
+                </div>
+                <div class="flex gap-2">
+                    <button id="touchJump" class="w-12 h-12 rounded-xl bg-amber-600/90 border border-amber-400 text-white font-bold active:bg-amber-500">▲</button>
+                    <button id="touchAtk" class="w-12 h-12 rounded-xl bg-rose-600/90 border border-rose-400 text-white font-bold active:bg-rose-500">⚔️</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== GAME ENGINE ==================== -->
+    <script type="module">
+        // The game code is loaded from small files so it is easy to keep in the repo.
+        (async () => {
+            try {
+                const partNumbers = [1, 2, 3, 4, 5];
+                const responses = await Promise.all(partNumbers.map(n => fetch('pbr/part-0' + n + '.js')));
+                let code = '';
+                for (const response of responses) {
+                    if (!response.ok) throw new Error('Could not load the game.');
+                    code += await response.text() + '\n';
+                }
+
+                // Try to load Firebase for online co-op. If it is not available, the game still works in solo mode.
+                let firebaseSetup = 'let initializeApp, getAuth, signInAnonymously, signInWithCustomToken, getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, serverTimestamp;';
+                try {
+                    const [fbApp, fbAuth, fbStore] = await Promise.all([
+                        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+                        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+                        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+                    ]);
+                    window.__fbApp = fbApp;
+                    window.__fbAuth = fbAuth;
+                    window.__fbStore = fbStore;
+                    firebaseSetup =
+                        'const { initializeApp } = window.__fbApp;' +
+                        'const { getAuth, signInAnonymously, signInWithCustomToken } = window.__fbAuth;' +
+                        'const { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, serverTimestamp } = window.__fbStore;';
+                } catch (err) {
+                    console.warn('Firebase is not ready. Starting in solo mode.', err);
+                }
+
+                const blob = new Blob([firebaseSetup + '\n' + code], { type: 'text/javascript' });
+                const moduleUrl = URL.createObjectURL(blob);
+                await import(moduleUrl);
+                URL.revokeObjectURL(moduleUrl);
+
+                // The game waits for window.onload. If the page already loaded, start it now.
+                if (document.readyState === 'complete' && typeof window.onload === 'function') {
+                    const startGame = window.onload;
+                    window.onload = null;
+                    startGame();
+                }
+            } catch (err) {
+                console.error(err);
+                document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#f8fafc;font-family:sans-serif">The game could not load. Check your internet connection and try again.</div>';
+            }
+        })();
+    </script>
+</body>
+</html>
