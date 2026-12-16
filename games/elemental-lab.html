@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Elemental Alchemy Lab — Physics & Chemistry Sandbox</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        lab: {
+                            bg: '#090d16',
+                            panel: '#111827',
+                            surface: '#1e293b',
+                            border: '#334155',
+                            accent: '#38bdf8',
+                            glow: '#0ea5e9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+        }
+        /* Crisp pixelated rendering for the particle simulation */
+        canvas#simCanvas {
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            cursor: crosshair;
+        }
+        /* Custom sleek scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        /* Range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 6px;
+            background: #1e293b;
+            border-radius: 999px;
+            border: 1px solid #334155;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        .element-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .element-btn:hover {
+            transform: translateY(-1px);
+        }
+        .element-btn.active {
+            border-color: #38bdf8;
+            background-color: rgba(56, 189, 248, 0.15);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-lab-bg text-slate-100">
+
+    <!-- Top Header & Simulation Controls -->
+    <header class="h-14 border-b border-slate-800 bg-lab-panel/90 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm sm:text-base tracking-tight text-white leading-none">ELEMENTAL LAB</h1>
+                <span class="text-[10px] font-mono text-sky-400 tracking-wider uppercase hidden sm:inline-block">Cellular Automata Physics</span>
+            </div>
+        </div>
+
+        <!-- Center Playback & Physics Controls -->
+        <div class="flex items-center gap-1.5 sm:gap-2 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+            <button id="btnPlayPause" title="Play / Pause (Space)" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 border border-sky-500/30 flex items-center gap-1.5 text-xs font-medium transition">
+                <svg id="iconPause" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                <svg id="iconPlay" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+                <span class="hidden md:inline" id="txtPlayPause">Pause</span>
+            </button>
+
+            <button id="btnStep" title="Step Single Frame (Right Arrow)" class="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+            </button>
+
+            <div class="h-4 w-[1px] bg-slate-800 mx-0.5"></div>
+
+            <button id="btnGravity" title="Toggle Gravity / Zero-G" class="px-2.5 py-1.5 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700/60 flex items-center gap-1.5 text-xs font-medium transition">
+                <span id="gravityDot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
+                <span id="txtGravity">1G</span>
+            </button>
+
+            <button id="btnClear" title="Clear Chamber (C)" class="px-2.5 py-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 border border-transparent hover:border-rose-500/30 flex items-center gap-1 text-xs font-medium transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                <span class="hidden sm:inline">Clear</span>
+            </button>
+        </div>
+
+        <!-- Preset Experiments Selector -->
+        <div class="flex items-center gap-2">
+            <label for="presetSelect" class="text-xs text-slate-400 hidden lg:inline font-medium">Experiment:</label>
+            <select id="presetSelect" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500 cursor-pointer">
+                <option value="empty">Empty Chamber</option>
+                <option value="volcano" selected>🌋 Volcano Eruption</option>
+                <option value="acid">🧪 Acid Dissolution Lab</option>
+                <option value="terrarium">🌿 Ecosystem Terrarium</option>
+                <option value="oilrig">🔥 Oil Rig & Hydrogen</option>
+                <option value="zerog">🌌 Zero-G Particle Reactor</option>
+            </select>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+        
+        <!-- Simulation Viewport Area -->
+        <main class="flex-1 flex flex-col bg-[#060910] relative overflow-hidden p-2 sm:p-4">
+            <!-- Canvas Wrapper with Subtle Lab Framing -->
+            <div id="canvasContainer" class="flex-1 w-full h-full rounded-xl border border-slate-800/90 bg-black shadow-2xl overflow-hidden relative flex items-center justify-center">
+                <canvas id="simCanvas" class="w-full h-full block"></canvas>
+
+                <!-- Brush Cursor Preview Overlay -->
+                <div id="brushCursor" class="pointer-events-none fixed rounded-full border border-white/60 shadow-[0_0_8px_rgba(255,255,255,0.3)] hidden z-30 transform -translate-x-1/2 -translate-y-1/2"></div>
+
+                <!-- Floating Telemetry HUD (Top Left) -->
+                <div class="absolute top-3 left-3 pointer-events-none flex flex-wrap items-center gap-2 z-10">
+                    <div class="bg-slate-950/80 backdrop-blur-md border border-slate-800/80 px-2.5 py-1 rounded-lg flex items-center gap-2 text-[11px] font-mono">
+                        <span class="text-slate-400">FPS:</span>
+                        <span id="hudFps" class="text-emerald-400 font-semibold">60</span>
+                        <span class="text-slate-700">|</span>
+                        <span class="text-slate-400">PARTICLES:</span>
+                        <span id="hudParticles" class="text-sky-400 font-semibold">0</span>
+                    </div>
+                    <div id="hudHoverBox" class="bg-slate-950/80 backdrop-blur-md border border-slate-800/80 px-2.5 py-1 rounded-lg flex items-center gap-1.5 text-[11px] font-mono">
+                        <span id="hudHoverSwatch" class="w-2.5 h-2.5 rounded-sm bg-slate-700"></span>
+                        <span id="hudHoverName" class="text-slate-200 font-medium">Vacuum</span>
+                    </div>
+                </div>
+
+                <!-- Active Element Info Pill (Bottom Left) -->
+                <div class="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-md pointer-events-none bg-slate-950/85 backdrop-blur-md border border-slate-800/90 px-3 py-2 rounded-xl flex items-center gap-3 z-10">
+                    <div id="activeSwatch" class="w-6 h-6 rounded-lg shrink-0 border border-white/20 shadow-inner"></div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span id="activeName" class="text-xs font-bold text-white tracking-wide">Sand</span>
+                            <span id="activeCategoryBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">Powder</span>
+                        </div>
+                        <p id="activeDesc" class="text-[11px] text-slate-400 truncate">Heavy granular mineral. Sinks in liquids and melts into glass under extreme heat.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Right / Bottom Control Sidebar -->
+        <aside class="w-full lg:w-80 xl:w-96 bg-lab-panel border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col shrink-0 max-h-[44vh] lg:max-h-full z-20">
+            
+            <!-- Brush Size & Shape Bar -->
+            <div class="p-3 border-b border-slate-800 bg-slate-900/40 flex items-center justify-between gap-4">
+                <div class="flex-1">
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="brushSlider" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Brush Radius</label>
+                        <span id="brushSizeVal" class="text-xs font-mono text-sky-400 font-semibold">4 px</span>
+                    </div>
+                    <input id="brushSlider" type="range" min="1" max="20" value="4" class="w-full">
+                </div>
+
+                <!-- Quick Eraser & Replace Toggle -->
+                <div class="flex items-center gap-1.5">
+                    <button id="btnReplaceMode" title="Overwrite existing particles when drawing" class="px-2.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-medium text-slate-300 hover:text-white transition">
+                        Overwrite: <span id="txtReplace" class="text-slate-500">OFF</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scrollable Element Palette -->
+            <div id="paletteContainer" class="flex-1 overflow-y-auto p-3 space-y-4">
+                <!-- Dynamically populated by JS -->
+            </div>
+
+        </aside>
+    </div>
+
+    <script>
+    /**
+     * ELEMENTAL ALCHEMY LAB
+     * High-performance 2D Cellular Automata Physics & Chemistry Engine
+     * Uses typed arrays (Uint8Array) for zero-GC grid simulation at 60 FPS.
+     */
+
+    // =========================================================================
+    // 1. ELEMENT DEFINITIONS & REGISTRY
+    // =========================================================================
+    const ELEMENTS = {
+        EMPTY:      0,
+        WALL:       1,
+        WOOD:       2,
+        METAL:      3,
+        ICE:        4,
+        GLASS:      5,
+        OBSIDIAN:   6,
+        SAND:       7,
+        GUNPOWDER:  8,
+        SALT:       9,
+        SNOW:       10,
+        WATER:      11,
+        SALTWATER:  12,
+        ACID:       13,
+        OIL:        14,
+        LAVA:       15,
+        LIQ_NITRO:  16,
+        STEAM:      17,
+        SMOKE:      18,
+        HYDROGEN:   19,
+        TOXIC_GAS:  20,
+        FIRE:       21,
+        SPARK:      22,
+        PLANT:      23,
+        WATER_SRC:  24,
+        FIRE_TORCH: 25,
+        ACID_SRC:   26,
+        NUKE:       27
+    };
+
+    // States of matter for physics dispatch
+    const STATE = {
+        EMPTY:  0,
+        SOLID:  1,
+        POWDER: 2,
+        LIQUID: 3,
+        GAS:    4,
+        ENERGY: 5
+    };
+
+    // Comprehensive Element Metadata Table
+    const ELEMENT_DEFS = [
+        // SOLIDS
+        { id: ELEMENTS.WALL, name: 'Titanium Wall', category: 'Solids', state: STATE.SOLID, color: [71, 85, 105], variance: 6, density: 100, flammable: 0, acidResist: 0.99, desc: 'Indestructible structural barrier. Resists acid, lava, and explosions.' },
+        { id: ELEMENTS.WOOD, name: 'Oak Wood', category: 'Solids', state: STATE.SOLID, color: [133, 77, 39], variance: 14, density: 100, flammable: 0.04, acidResist: 0.85, desc: 'Organic structural timber. Burns steadily when exposed to fire or lava.' },
+        { id: ELEMENTS.METAL, name: 'Iron Metal', category: 'Solids', state: STATE.SOLID, color: [148, 163, 184], variance: 8, density: 100, flammable: 0, acidResist: 0.92, conductive: true, desc: 'Conductive metallic solid. Transmits electrical sparks and corrodes in acid.' },
+        { id: ELEMENTS.ICE, name: 'Glacial Ice', category: 'Solids', state: STATE.SOLID, color: [147, 210, 255], variance: 10, density: 100, flammable: 0, acidResist: 0.90, desc: 'Frozen H2O. Melts into pure water near heat sources or salt.' },
+        { id: ELEMENTS.GLASS, name: 'Borosilicate Glass', category: 'Solids', state: STATE.SOLID, color: [186, 230, 253], variance: 5, density: 100, flammable: 0, acidResist: 1.0, desc: 'Transparent lab glass formed by melting sand. Impervious to strong acids.' },
+        { id: ELEMENTS.OBSIDIAN, name: 'Obsidian', category: 'Solids', state: STATE.SOLID, color: [49, 30, 72], variance: 12, density: 100, flammable: 0, acidResist: 0.98, desc: 'Volcanic glass formed when lava rapidly cools in water.' },
+
+        // POWDERS
+        { id: ELEMENTS.SAND, name: 'Silica Sand', category: 'Powders', state: STATE.POWDER, color: [234, 198, 118], variance: 18, density: 65, flammable: 0, acidResist: 0.95, desc: 'Heavy granular mineral. Sinks in liquids and melts into glass under extreme heat.' },
+        { id: ELEMENTS.GUNPOWDER, name: 'Gunpowder', category: 'Powders', state: STATE.POWDER, color: [68, 64, 60], variance: 15, density: 58, flammable: 0.85, acidResist: 0.80, explosive: true, desc: 'Volatile pyrotechnic powder. Detonates violently on contact with sparks or fire.' },
+        { id: ELEMENTS.SALT, name: 'Sea Salt', category: 'Powders', state: STATE.POWDER, color: [241, 245, 249], variance: 8, density: 60, flammable: 0, acidResist: 0.85, desc: 'Crystalline sodium chloride. Dissolves in water to form saltwater and melts ice.' },
+        { id: ELEMENTS.SNOW, name: 'Fresh Snow', category: 'Powders', state: STATE.POWDER, color: [224, 242, 254], variance: 6, density: 35, flammable: 0, acidResist: 0.85, desc: 'Light frozen precipitation. Drifts gently downward and melts easily.' },
+
+        // LIQUIDS
+        { id: ELEMENTS.WATER, name: 'Pure Water', category: 'Liquids', state: STATE.LIQUID, color: [14, 165, 233], variance: 10, density: 40, dispersion: 5, flammable: 0, acidResist: 0.99, desc: 'Universal solvent. Extinguishes fire, cools lava, and nourishes plant life.' },
+        { id: ELEMENTS.SALTWATER, name: 'Saltwater', category: 'Liquids', state: STATE.LIQUID, color: [2, 132, 199], variance: 8, density: 44, dispersion: 5, flammable: 0, acidResist: 0.99, desc: 'Dense saline solution. Sinks below fresh water and conducts electricity.' },
+        { id: ELEMENTS.ACID, name: 'Sulfuric Acid', category: 'Liquids', state: STATE.LIQUID, color: [132, 204, 22], variance: 15, density: 42, dispersion: 4, flammable: 0, acidResist: 1.0, desc: 'Corrosive reagent. Dissolves metals, wood, sand, and organic matter into toxic fumes.' },
+        { id: ELEMENTS.OIL, name: 'Crude Oil', category: 'Liquids', state: STATE.LIQUID, color: [92, 58, 33], variance: 10, density: 28, dispersion: 4, flammable: 0.35, acidResist: 0.95, desc: 'Hydrocarbon liquid. Less dense than water so it floats on top and burns fiercely.' },
+        { id: ELEMENTS.LAVA, name: 'Molten Lava', category: 'Liquids', state: STATE.LIQUID, color: [249, 115, 22], variance: 22, density: 80, dispersion: 2, flammable: 0, acidResist: 0.98, desc: 'Incandescent magma (~1200°C). Ignites flammables, melts sand, and solidifies in water.' },
+        { id: ELEMENTS.LIQ_NITRO, name: 'Liquid Nitrogen', category: 'Liquids', state: STATE.LIQUID, color: [103, 232, 249], variance: 10, density: 32, dispersion: 6, flammable: 0, acidResist: 0.99, desc: 'Cryogenic fluid (-196°C). Freezes water on contact and boils rapidly into mist.' },
+
+        // GASES
+        { id: ELEMENTS.STEAM, name: 'Water Steam', category: 'Gases', state: STATE.GAS, color: [203, 213, 225], variance: 12, density: -15, dispersion: 4, flammable: 0, acidResist: 0.99, desc: 'Vaporized water. Rises upward and condenses back into liquid water when cooled.' },
+        { id: ELEMENTS.SMOKE, name: 'Carbon Smoke', category: 'Gases', state: STATE.GAS, color: [71, 85, 105], variance: 15, density: -10, dispersion: 3, flammable: 0, acidResist: 0.99, desc: 'Combustion byproduct. Rises and gradually dissipates in the upper chamber.' },
+        { id: ELEMENTS.HYDROGEN, name: 'Hydrogen Gas', category: 'Gases', state: STATE.GAS, color: [244, 114, 182], variance: 12, density: -25, dispersion: 5, flammable: 0.95, acidResist: 0.99, explosive: true, desc: 'Lightest element in the universe. Rises rapidly and explodes upon ignition.' },
+        { id: ELEMENTS.TOXIC_GAS, name: 'Chlorine Gas', category: 'Gases', state: STATE.GAS, color: [163, 230, 53], variance: 14, density: -8, dispersion: 3, flammable: 0, acidResist: 0.99, desc: 'Dense greenish chemical vapor produced by acid reactions. Withers vegetation.' },
+
+        // ENERGY & LIFE
+        { id: ELEMENTS.FIRE, name: 'Plasma Fire', category: 'Energy & Life', state: STATE.ENERGY, color: [239, 68, 68], variance: 30, density: -20, flammable: 0, acidResist: 0.99, desc: 'High-temperature combustion plasma. Radiates heat upward and ignites nearby fuels.' },
+        { id: ELEMENTS.SPARK, name: 'Electric Spark', category: 'Energy & Life', state: STATE.ENERGY, color: [250, 204, 21], variance: 20, density: 0, flammable: 0, acidResist: 0.99, desc: 'High-voltage discharge. Travels through iron metal and saltwater, igniting gases.' },
+        { id: ELEMENTS.PLANT, name: 'Bio-Vine', category: 'Energy & Life', state: STATE.SOLID, color: [34, 197, 94], variance: 18, density: 100, flammable: 0.12, acidResist: 0.75, desc: 'Living flora. Absorbs adjacent water to grow organically, but burns easily.' },
+        { id: ELEMENTS.WATER_SRC, name: 'Water Faucet', category: 'Energy & Life', state: STATE.SOLID, color: [37, 99, 235], variance: 5, density: 100, flammable: 0, acidResist: 0.99, desc: 'Endless emitter that continuously spawns pure water particles.' },
+        { id: ELEMENTS.FIRE_TORCH, name: 'Bunsen Torch', category: 'Energy & Life', state: STATE.SOLID, color: [220, 38, 38], variance: 5, density: 100, flammable: 0, acidResist: 0.99, desc: 'Continuous ignition source that emits steady flames.' },
+        { id: ELEMENTS.NUKE, name: 'Nuclear Bomb', category: 'Energy & Life', state: STATE.POWDER, color: [234, 88, 12], variance: 10, density: 95, flammable: 1.0, acidResist: 0.90, explosive: true, desc: 'High-yield thermonuclear warhead. Detonates on impact, heat, or fuse, vaporizing a 1/8th map radius.' },
+        { id: ELEMENTS.EMPTY, name: 'Vacuum Eraser', category: 'Energy & Life', state: STATE.EMPTY, color: [15, 23, 42], variance: 0, density: 0, flammable: 0, acidResist: 1.0, desc: 'Removes particles and restores empty vacuum space.' }
+    ];
+
+    // Fast lookup table by Element ID
+    const DEF_BY_ID = {};
+    ELEMENT_DEFS.forEach(def => {
+        DEF_BY_ID[def.id] = def;
+    });
+
+    // =========================================================================
+    // 2. SIMULATION GRID & STATE
+    // =========================================================================
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const container = document.getElementById('canvasContainer');
+
+    // Logical simulation resolution (crisp retro-science cells that scale smoothly)
+    let WIDTH = 260;
+    let HEIGHT = 170;
+    let SIZE = WIDTH * HEIGHT;
+
+    // Typed arrays for high-speed cellular automata
+    let grid = new Uint8Array(SIZE);       // Element ID at each cell
+    let colorVar = new Int8Array(SIZE);    // Per-particle color brightness offset
+    let life = new Uint8Array(SIZE);       // Lifetime / fuel / charge counter
+    let updated = new Uint8Array(SIZE);    // Frame update bitmask to prevent double-stepping
+
+    // ImageData buffer for fast pixel rendering
+    let imgData = ctx.createImageData(WIDTH, HEIGHT);
+    let buf32 = new Uint32Array(imgData.data.buffer);
+
+    // Simulation controls
+    let isRunning = true;
+    let gravityEnabled = true;
+    let selectedElement = ELEMENTS.SAND;
+    let brushRadius = 4;
+    let overwriteMode = false;
+    let frameCount = 0;
+    let screenFlashAlpha = 0;
+
+    // Input tracking
+    let isPointerDown = false;
+    let pointerButton = 0;
+    let lastGridX = -1;
+    let lastGridY = -1;
+    let hoverGridX = -1;
+    let hoverGridY = -1;
+
+    // FPS tracking
+    let lastFpsTime = performance.now();
+    let framesSinceLastFps = 0;
+    let activeParticleCount = 0;
+
+    // =========================================================================
+    // 3. GRID INITIALIZATION & HELPER FUNCTIONS
+    // =========================================================================
+    function initGridDimensions() {
+        const rect = container.getBoundingClientRect();
+        const aspect = rect.width / Math.max(1, rect.height);
+        // Target ~42,000 cells for rock-solid 60 FPS on mobile and desktop
+        HEIGHT = 175;
+        WIDTH = Math.max(140, Math.min(340, Math.round(HEIGHT * aspect)));
+        SIZE = WIDTH * HEIGHT;
+
+        canvas.width = WIDTH;
+        canvas.height = HEIGHT;
+
+        grid = new Uint8Array(SIZE);
+        colorVar = new Int8Array(SIZE);
+        life = new Uint8Array(SIZE);
+        updated = new Uint8Array(SIZE);
+
+        imgData = ctx.createImageData(WIDTH, HEIGHT);
+        buf32 = new Uint32Array(imgData.data.buffer);
+    }
+
+    function inBounds(x, y) {
+        return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+    }
+
+    function setCell(x, y, elId) {
+        if (!inBounds(x, y)) return;
+        const idx = y * WIDTH + x;
+        grid[idx] = elId;
+        const def = DEF_BY_ID[elId];
+        if (elId === ELEMENTS.EMPTY || !def) {
+            colorVar[idx] = 0;
+            life[idx] = 0;
+        } else {
+            const v = def.variance || 0;
+            colorVar[idx] = v > 0 ? Math.floor((Math.random() - 0.5) * 2 * v) : 0;
+            // Initialize lifetimes for ephemeral elements
+            switch (elId) {
+                case ELEMENTS.FIRE:      life[idx] = 28 + Math.floor(Math.random() * 25); break;
+                case ELEMENTS.SMOKE:     life[idx] = 90 + Math.floor(Math.random() * 80); break;
+                case ELEMENTS.STEAM:     life[idx] = 140 + Math.floor(Math.random() * 90); break;
+                case ELEMENTS.TOXIC_GAS: life[idx] = 150 + Math.floor(Math.random() * 80); break;
+                case ELEMENTS.LIQ_NITRO: life[idx] = 180 + Math.floor(Math.random() * 75); break;
+                case ELEMENTS.SPARK:     life[idx] = 18 + Math.floor(Math.random() * 12); break;
+                case ELEMENTS.ACID:      life[idx] = 3; break; // Acid potency charges
+                case ELEMENTS.NUKE:      life[idx] = 90; break; // 1.5 second countdown fuse at 60 FPS
+                default:                 life[idx] = 0; break;
+            }
+        }
+        updated[idx] = 1;
+    }
+
+    function swapCells(idx1, idx2) {
+        const tmpEl = grid[idx1];
+        const tmpVar = colorVar[idx1];
+        const tmpLife = life[idx1];
+
+        grid[idx1] = grid[idx2];
+        colorVar[idx1] = colorVar[idx2];
+        life[idx1] = life[idx2];
+
+        grid[idx2] = tmpEl;
+        colorVar[idx2] = tmpVar;
+        life[idx2] = tmpLife;
+
+        updated[idx1] = 1;
+        updated[idx2] = 1;
+    }
+
+    // Helper: Create an explosive shockwave
+    function triggerExplosion(cx, cy, radius, isNuclear = false) {
+        const r2 = radius * radius;
+        if (isNuclear) {
+            screenFlashAlpha = 0.95;
+        }
+
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+                const distSq = dx * dx + dy * dy;
+                if (distSq <= r2) {
+                    const nx = cx + dx;
+                    const ny = cy + dy;
+                    if (nx < 1 || nx >= WIDTH - 1 || ny < 1 || ny >= HEIGHT - 1) continue;
+                    const nIdx = ny * WIDTH + nx;
+                    const targetEl = grid[nIdx];
+
+                    if (isNuclear) {
+                        // Nuclear blast vaporizes almost everything except outer titanium walls
+                        if (targetEl === ELEMENTS.WALL && Math.random() < 0.85) continue;
+                    } else {
+                        if (targetEl === ELEMENTS.WALL || targetEl === ELEMENTS.OBSIDIAN || targetEl === ELEMENTS.WATER_SRC || targetEl === ELEMENTS.FIRE_TORCH) continue;
+                    }
+
+                    const distRatio = Math.sqrt(distSq) / radius;
+                    if (isNuclear) {
+                        if (distRatio < 0.55) {
+                            setCell(nx, ny, Math.random() < 0.85 ? ELEMENTS.FIRE : ELEMENTS.SPARK);
+                        } else if (distRatio < 0.85) {
+                            const roll = Math.random();
+                            if (roll < 0.55) setCell(nx, ny, ELEMENTS.FIRE);
+                            else if (roll < 0.90) setCell(nx, ny, ELEMENTS.SMOKE);
+                            else setCell(nx, ny, ELEMENTS.OBSIDIAN);
+                        } else if (Math.random() < 0.65) {
+                            setCell(nx, ny, ELEMENTS.SMOKE);
+                        }
+                    } else {
+                        if (distRatio < 0.65) {
+                            setCell(nx, ny, Math.random() < 0.7 ? ELEMENTS.FIRE : ELEMENTS.SMOKE);
+                        } else if (Math.random() < 0.5) {
+                            setCell(nx, ny, ELEMENTS.SMOKE);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 4. CELLULAR AUTOMATA PHYSICS & CHEMICAL REACTIONS
+    // =========================================================================
+    function stepSimulation() {
+        frameCount++;
+        updated.fill(0);
+
+        // Alternate horizontal scan direction each row/frame to eliminate directional bias
+        const scanLeftToRight = (frameCount % 2 === 0);
+
+        // Scan bottom-to-top when gravity is normal so falling objects settle cleanly
+        for (let y = HEIGHT - 1; y >= 0; y--) {
+            for (let i = 0; i < WIDTH; i++) {
+                const x = scanLeftToRight ? i : (WIDTH - 1 - i);
+                const idx = y * WIDTH + x;
+
+                if (updated[idx]) continue;
+                const el = grid[idx];
+                if (el === ELEMENTS.EMPTY) continue;
+
+                // Continuous Emitters (Faucets & Torches)
+                if (el === ELEMENTS.WATER_SRC) {
+                    if (frameCount % 2 === 0) {
+                        const dirs = [[0, 1], [-1, 1], [1, 1], [-1, 0], [1, 0]];
+                        const d = dirs[Math.floor(Math.random() * dirs.length)];
+                        const nx = x + d[0], ny = y + d[1];
+                        if (inBounds(nx, ny) && grid[ny * WIDTH + nx] === ELEMENTS.EMPTY) {
+                            setCell(nx, ny, ELEMENTS.WATER);
+                        }
+                    }
+                    continue;
+                }
+                if (el === ELEMENTS.FIRE_TORCH) {
+                    const nx = x + (Math.floor(Math.random() * 3) - 1);
+                    const ny = y - 1;
+                    if (inBounds(nx, ny) && grid[ny * WIDTH + nx] === ELEMENTS.EMPTY) {
+                        setCell(nx, ny, ELEMENTS.FIRE);
+                    }
+                    continue;
+                }
+
+                // Living Bio-Vine growth logic
+                if (el === ELEMENTS.PLANT) {
+                    if (Math.random() < 0.08) {
+                        const dx = Math.floor(Math.random() * 3) - 1;
+                        const dy = Math.floor(Math.random() * 3) - 1;
+                        const nx = x + dx, ny = y + dy;
+                        if (inBounds(nx, ny)) {
+                            const nEl = grid[ny * WIDTH + nx];
+                            if (nEl === ELEMENTS.WATER) {
+                                // Absorb water and grow a new plant cell!
+                                setCell(nx, ny, ELEMENTS.PLANT);
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                const def = DEF_BY_ID[el];
+                if (!def || def.state === STATE.SOLID) continue;
+
+                // --- NUCLEAR BOMB FUSE & DETONATION ---
+                if (el === ELEMENTS.NUKE) {
+                    if (life[idx] <= 1) {
+                        const nukeRadius = Math.max(12, Math.floor(WIDTH / 8));
+                        triggerExplosion(x, y, nukeRadius, true);
+                        continue;
+                    }
+                    life[idx]--;
+                }
+
+                // =============================================================
+                // CHEMICAL REACTIONS WITH NEIGHBORS
+                // =============================================================
+                if (el === ELEMENTS.FIRE) {
+                    if (life[idx] <= 1) {
+                        setCell(x, y, Math.random() < 0.25 ? ELEMENTS.SMOKE : ELEMENTS.EMPTY);
+                        continue;
+                    }
+                    life[idx]--;
+
+                    // Check 4 cardinal neighbors for combustion / melting / extinguishing
+                    const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+                    let extinguished = false;
+                    for (let n = 0; n < 4; n++) {
+                        const nx = x + neighbors[n][0];
+                        const ny = y + neighbors[n][1];
+                        if (!inBounds(nx, ny)) continue;
+                        const nIdx = ny * WIDTH + nx;
+                        const nEl = grid[nIdx];
+
+                        if (nEl === ELEMENTS.WATER || nEl === ELEMENTS.SALTWATER) {
+                            setCell(x, y, ELEMENTS.STEAM);
+                            extinguished = true;
+                            break;
+                        } else if (nEl === ELEMENTS.ICE || nEl === ELEMENTS.SNOW) {
+                            setCell(nx, ny, ELEMENTS.WATER);
+                            setCell(x, y, ELEMENTS.STEAM);
+                            extinguished = true;
+                            break;
+                        } else if (nEl === ELEMENTS.SAND && Math.random() < 0.04) {
+                            setCell(nx, ny, ELEMENTS.GLASS);
+                        } else if (nEl !== ELEMENTS.EMPTY) {
+                            const nDef = DEF_BY_ID[nEl];
+                            if (nDef && nDef.flammable > 0 && Math.random() < nDef.flammable) {
+                                if (nDef.explosive) {
+                                    if (nEl === ELEMENTS.NUKE) {
+                                        triggerExplosion(nx, ny, Math.max(12, Math.floor(WIDTH / 8)), true);
+                                    } else {
+                                        triggerExplosion(nx, ny, nEl === ELEMENTS.HYDROGEN ? 11 : 9, false);
+                                    }
+                                    break;
+                                } else {
+                                    setCell(nx, ny, ELEMENTS.FIRE);
+                                }
+                            }
+                        }
+                    }
+                    if (extinguished) continue;
+                }
+
+                // LAVA REACTIONS
+                if (el === ELEMENTS.LAVA) {
+                    const neighbors = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+                    let cooled = false;
+                    for (let n = 0; n < 4; n++) {
+                        const nx = x + neighbors[n][0];
+                        const ny = y + neighbors[n][1];
+                        if (!inBounds(nx, ny)) continue;
+                        const nEl = grid[ny * WIDTH + nx];
+
+                        if (nEl === ELEMENTS.WATER || nEl === ELEMENTS.SALTWATER || nEl === ELEMENTS.LIQ_NITRO) {
+                            setCell(nx, ny, ELEMENTS.STEAM);
+                            setCell(x, y, ELEMENTS.OBSIDIAN);
+                            cooled = true;
+                            break;
+                        } else if (nEl === ELEMENTS.ICE || nEl === ELEMENTS.SNOW) {
+                            setCell(nx, ny, ELEMENTS.WATER);
+                            setCell(x, y, ELEMENTS.OBSIDIAN);
+                            cooled = true;
+                            break;
+                        } else if (nEl === ELEMENTS.SAND && Math.random() < 0.08) {
+                            setCell(nx, ny, ELEMENTS.GLASS);
+                        } else if (nEl !== ELEMENTS.EMPTY) {
+                            const nDef = DEF_BY_ID[nEl];
+                            if (nDef && nDef.flammable > 0 && Math.random() < nDef.flammable * 1.5) {
+                                if (nDef.explosive) {
+                                    if (nEl === ELEMENTS.NUKE) {
+                                        triggerExplosion(nx, ny, Math.max(12, Math.floor(WIDTH / 8)), true);
+                                    } else {
+                                        triggerExplosion(nx, ny, 10, false);
+                                    }
+                                    break;
+                                } else {
+                                    setCell(nx, ny, ELEMENTS.FIRE);
+                                }
+                            }
+                        }
+                    }
+                    if (cooled) continue;
+                }
+
+                // SULFURIC ACID REACTIONS
+                if (el === ELEMENTS.ACID) {
+                    const neighbors = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+                    for (let n = 0; n < 4; n++) {
+                        const nx = x + neighbors[n][0];
+                        const ny = y + neighbors[n][1];
+                        if (!inBounds(nx, ny)) continue;
+                        const nEl = grid[ny * WIDTH + nx];
+                        if (nEl === ELEMENTS.EMPTY || nEl === ELEMENTS.ACID || nEl === ELEMENTS.GLASS || nEl === ELEMENTS.WALL) continue;
+
+                        if (nEl === ELEMENTS.WATER || nEl === ELEMENTS.SALTWATER) {
+                            // Dilutes in water
+                            if (Math.random() < 0.05) {
+                                setCell(x, y, ELEMENTS.WATER);
+                                break;
+                            }
+                        } else {
+                            const nDef = DEF_BY_ID[nEl];
+                            const resist = nDef ? nDef.acidResist : 1;
+                            if (Math.random() > resist) {
+                                setCell(nx, ny, Math.random() < 0.4 ? ELEMENTS.TOXIC_GAS : ELEMENTS.EMPTY);
+                                if (life[idx] <= 1) {
+                                    setCell(x, y, ELEMENTS.TOXIC_GAS);
+                                } else {
+                                    life[idx]--;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // SALT DISSOLUTION & ICE MELTING
+                if (el === ELEMENTS.SALT) {
+                    const neighbors = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+                    for (let n = 0; n < 4; n++) {
+                        const nx = x + neighbors[n][0];
+                        const ny = y + neighbors[n][1];
+                        if (!inBounds(nx, ny)) continue;
+                        const nEl = grid[ny * WIDTH + nx];
+                        if (nEl === ELEMENTS.WATER && Math.random() < 0.15) {
+                            setCell(nx, ny, ELEMENTS.SALTWATER);
+                            setCell(x, y, ELEMENTS.EMPTY);
+                            break;
+                        } else if ((nEl === ELEMENTS.ICE || nEl === ELEMENTS.SNOW) && Math.random() < 0.08) {
+                            setCell(nx, ny, ELEMENTS.SALTWATER);
+                            setCell(x, y, ELEMENTS.EMPTY);
+                            break;
+                        }
+                    }
+                }
+
+                // LIQUID NITROGEN CRYOGENIC FREEZING
+                if (el === ELEMENTS.LIQ_NITRO) {
+                    if (life[idx] <= 1) {
+                        setCell(x, y, ELEMENTS.STEAM);
+                        continue;
+                    }
+                    life[idx]--;
+                    const neighbors = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+                    for (let n = 0; n < 4; n++) {
+                        const nx = x + neighbors[n][0];
+                        const ny = y + neighbors[n][1];
+                        if (!inBounds(nx, ny)) continue;
+                        const nEl = grid[ny * WIDTH + nx];
+                        if (nEl === ELEMENTS.WATER || nEl === ELEMENTS.SALTWATER) {
+                            setCell(nx, ny, ELEMENTS.ICE);
+                            if (Math.random() < 0.3) setCell(x, y, ELEMENTS.STEAM);
+                            break;
+                        } else if (nEl === ELEMENTS.FIRE) {
+                            setCell(nx, ny, ELEMENTS.EMPTY);
+                        }
+                    }
+                }
+
+                // ELECTRIC SPARK CONDUCTION
+                if (el === ELEMENTS.SPARK) {
+                    if (life[idx] <= 1) {
+                        setCell(x, y, ELEMENTS.EMPTY);
+                        continue;
+                    }
+                    life[idx]--;
+                    const dx = Math.floor(Math.random() * 3) - 1;
+                    const dy = Math.floor(Math.random() * 3) - 1;
+                    const nx = x + dx, ny = y + dy;
+                    if (inBounds(nx, ny)) {
+                        const nEl = grid[ny * WIDTH + nx];
+                        if (nEl === ELEMENTS.NUKE) {
+                            triggerExplosion(nx, ny, Math.max(12, Math.floor(WIDTH / 8)), true);
+                            continue;
+                        } else if (nEl === ELEMENTS.GUNPOWDER || nEl === ELEMENTS.HYDROGEN) {
+                            triggerExplosion(nx, ny, 10, false);
+                            continue;
+                        } else if (nEl === ELEMENTS.OIL || nEl === ELEMENTS.WOOD || nEl === ELEMENTS.PLANT) {
+                            setCell(nx, ny, ELEMENTS.FIRE);
+                        } else if (nEl === ELEMENTS.METAL || nEl === ELEMENTS.SALTWATER) {
+                            // Arc electricity along conductive surfaces
+                            const arcX = nx + dx, arcY = ny + dy;
+                            if (inBounds(arcX, arcY) && grid[arcY * WIDTH + arcX] === ELEMENTS.EMPTY) {
+                                setCell(arcX, arcY, ELEMENTS.SPARK);
+                            }
+                        }
+                    }
+                }
+
+                // GAS LIFETIMES & CONDENSATION
+                if (def.state === STATE.GAS) {
+                    if (life[idx] <= 1) {
+                        if (el === ELEMENTS.STEAM && Math.random() < 0.35) {
+                            setCell(x, y, ELEMENTS.WATER);
+                        } else {
+                            setCell(x, y, ELEMENTS.EMPTY);
+                        }
+                        continue;
+                    }
+                    life[idx]--;
+                }
+
+                // =============================================================
+                // KINEMATICS & MOVEMENT RULES
+                // =============================================================
+                if (!gravityEnabled) {
+                    // Zero-G Brownian drift
+                    const rx = x + (Math.floor(Math.random() * 3) - 1);
+                    const ry = y + (Math.floor(Math.random() * 3) - 1);
+                    if (inBounds(rx, ry) && grid[ry * WIDTH + rx] === ELEMENTS.EMPTY) {
+                        swapCells(idx, ry * WIDTH + rx);
+                    }
+                    continue;
+                }
+
+                // 1. POWDERS (Sand, Gunpowder, Salt, Snow)
+                if (def.state === STATE.POWDER) {
+                    // Snow drifts slightly slower
+                    if (el === ELEMENTS.SNOW && Math.random() < 0.3) continue;
+
+                    const belowY = y + 1;
+                    if (belowY < HEIGHT) {
+                        const belowIdx = belowY * WIDTH + x;
+                        const belowEl = grid[belowIdx];
+                        const belowDef = DEF_BY_ID[belowEl];
+
+                        // Fall straight down through empty space or lighter liquids/gases
+                        if (belowEl === ELEMENTS.EMPTY || (belowDef && (belowDef.state === STATE.LIQUID || belowDef.state === STATE.GAS) && def.density > belowDef.density)) {
+                            swapCells(idx, belowIdx);
+                            continue;
+                        }
+
+                        // Slide diagonally down-left or down-right
+                        const dir = Math.random() < 0.5 ? -1 : 1;
+                        const diag1X = x + dir;
+                        const diag2X = x - dir;
+
+                        if (inBounds(diag1X, belowY)) {
+                            const d1Idx = belowY * WIDTH + diag1X;
+                            const d1Def = DEF_BY_ID[grid[d1Idx]];
+                            if (grid[d1Idx] === ELEMENTS.EMPTY || (d1Def && (d1Def.state === STATE.LIQUID || d1Def.state === STATE.GAS) && def.density > d1Def.density)) {
+                                swapCells(idx, d1Idx);
+                                continue;
+                            }
+                        }
+                        if (inBounds(diag2X, belowY)) {
+                            const d2Idx = belowY * WIDTH + diag2X;
+                            const d2Def = DEF_BY_ID[grid[d2Idx]];
+                            if (grid[d2Idx] === ELEMENTS.EMPTY || (d2Def && (d2Def.state === STATE.LIQUID || d2Def.state === STATE.GAS) && def.density > d2Def.density)) {
+                                swapCells(idx, d2Idx);
+                                continue;
+                            }
+                        }
+                    }
+                }
+
+                // 2. LIQUIDS (Water, Saltwater, Acid, Oil, Lava, Liquid Nitrogen)
+                else if (def.state === STATE.LIQUID) {
+                    // Lava flows viscously
+                    if (el === ELEMENTS.LAVA && Math.random() < 0.45) continue;
+
+                    const belowY = y + 1;
+                    if (belowY < HEIGHT) {
+                        const belowIdx = belowY * WIDTH + x;
+                        const belowEl = grid[belowIdx];
+                        const belowDef = DEF_BY_ID[belowEl];
+
+                        if (belowEl === ELEMENTS.EMPTY || (belowDef && (belowDef.state === STATE.LIQUID || belowDef.state === STATE.GAS) && def.density > belowDef.density)) {
+                            swapCells(idx, belowIdx);
+                            continue;
+                        }
+
+                        // Diagonal downward flow
+                        const dir = Math.random() < 0.5 ? -1 : 1;
+                        for (let d = 0; d < 2; d++) {
+                            const dx = d === 0 ? dir : -dir;
+                            const nx = x + dx;
+                            if (inBounds(nx, belowY)) {
+                                const dIdx = belowY * WIDTH + nx;
+                                const dDef = DEF_BY_ID[grid[dIdx]];
+                                if (grid[dIdx] === ELEMENTS.EMPTY || (dDef && (dDef.state === STATE.LIQUID || dDef.state === STATE.GAS) && def.density > dDef.density)) {
+                                    swapCells(idx, dIdx);
+                                    break;
+                                }
+                            }
+                        }
+                        if (updated[idx]) continue;
+                    }
+
+                    // Horizontal dispersion (leveling out)
+                    const disp = def.dispersion || 4;
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    let bestX = x;
+                    for (let step = 1; step <= disp; step++) {
+                        const nx = x + dir * step;
+                        if (!inBounds(nx, y)) break;
+                        const sIdx = y * WIDTH + nx;
+                        const sDef = DEF_BY_ID[grid[sIdx]];
+                        if (grid[sIdx] === ELEMENTS.EMPTY || (sDef && sDef.state === STATE.GAS)) {
+                            bestX = nx;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (bestX !== x) {
+                        swapCells(idx, y * WIDTH + bestX);
+                    }
+                }
+
+                // 3. GASES & BUOYANT FIRE
+                else if (def.state === STATE.GAS || el === ELEMENTS.FIRE) {
+                    const upY = y - 1;
+                    const driftX = x + (Math.floor(Math.random() * 3) - 1);
+
+                    if (upY >= 0 && inBounds(driftX, upY)) {
+                        const upIdx = upY * WIDTH + driftX;
+                        const upEl = grid[upIdx];
+                        const upDef = DEF_BY_ID[upEl];
+                        if (upEl === ELEMENTS.EMPTY || (upDef && upDef.state === STATE.GAS && def.density < upDef.density)) {
+                            swapCells(idx, upIdx);
+                            continue;
+                        }
+                    }
+
+                    // Sideways diffusion
+                    const sideX = x + (Math.random() < 0.5 ? -1 : 1);
+                    if (inBounds(sideX, y) && grid[y * WIDTH + sideX] === ELEMENTS.EMPTY) {
+                        swapCells(idx, y * WIDTH + sideX);
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 5. FAST 32-BIT PIXEL BUFFER RENDERER
+    // =========================================================================
+    function renderSimulation() {
+        let count = 0;
+        const bgPixel = 0xFF100906; // ABGR for #060910
+
+        for (let i = 0; i < SIZE; i++) {
+            const el = grid[i];
+            if (el === ELEMENTS.EMPTY) {
+                buf32[i] = bgPixel;
+                continue;
+            }
+            count++;
+            const def = DEF_BY_ID[el];
+            let r = def.color[0] + colorVar[i];
+            let g = def.color[1] + colorVar[i];
+            let b = def.color[2] + colorVar[i];
+
+            // Dynamic shimmer & glow effects
+            if (el === ELEMENTS.FIRE) {
+                const flick = Math.floor(Math.random() * 55);
+                r = Math.min(255, r + flick);
+                g = Math.min(255, g + Math.floor(Math.random() * 95));
+            } else if (el === ELEMENTS.LAVA) {
+                const pulse = Math.sin((frameCount + i * 0.3) * 0.08) * 20;
+                r = Math.min(255, r + pulse);
+                g = Math.max(0, Math.min(255, g + pulse * 0.7));
+            } else if (el === ELEMENTS.ACID) {
+                g = Math.min(255, g + Math.sin((frameCount + i) * 0.1) * 15);
+            } else if (el === ELEMENTS.NUKE) {
+                // Blinking warning beacon on nuclear warhead
+                const pulse = Math.sin(frameCount * 0.5) > 0;
+                if (pulse) { r = 250; g = 204; b = 21; }
+                else { r = 220; g = 38; b = 38; }
+            } else if (el === ELEMENTS.WATER || el === ELEMENTS.SALTWATER) {
+                const shimmer = Math.sin((frameCount * 0.05) + (i % WIDTH) * 0.2) * 8;
+                b = Math.min(255, b + shimmer);
+            }
+
+            r = r < 0 ? 0 : (r > 255 ? 255 : r);
+            g = g < 0 ? 0 : (g > 255 ? 255 : g);
+            b = b < 0 ? 0 : (b > 255 ? 255 : b);
+
+            // Pack into little-endian ABGR 32-bit integer
+            buf32[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+        }
+
+        activeParticleCount = count;
+        ctx.putImageData(imgData, 0, 0);
+
+        // Render brief thermonuclear flash overlay
+        if (screenFlashAlpha > 0.01) {
+            ctx.fillStyle = `rgba(255, 250, 230, ${screenFlashAlpha})`;
+            ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            screenFlashAlpha *= 0.86;
+        }
+    }
+
+    // =========================================================================
+    // 6. PRESET LABORATORY EXPERIMENTS
+    // =========================================================================
+    function clearChamber() {
+        grid.fill(ELEMENTS.EMPTY);
+        colorVar.fill(0);
+        life.fill(0);
+    }
+
+    function fillRect(x0, y0, w, h, elId) {
+        for (let y = y0; y < y0 + h; y++) {
+            for (let x = x0; x < x0 + w; x++) {
+                setCell(x, y, elId);
+            }
+        }
+    }
+
+    function fillCircle(cx, cy, r, elId) {
+        const r2 = r * r;
+        for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+                if (dx * dx + dy * dy <= r2) {
+                    setCell(cx + dx, cy + dy, elId);
+                }
+            }
+        }
+    }
+
+    function loadPreset(name) {
+        clearChamber();
+        gravityEnabled = true;
+        updateGravityUI();
+
+        if (name === 'empty') return;
+
+        if (name === 'volcano') {
+            // Volcanic cone with magma chamber & coastal ocean
+            const midX = Math.floor(WIDTH * 0.42);
+            const baseY = HEIGHT - 1;
+            for (let h = 0; h < Math.floor(HEIGHT * 0.55); h++) {
+                const halfW = Math.floor((HEIGHT * 0.6 - h) * 0.75);
+                for (let x = midX - halfW; x <= midX + halfW; x++) {
+                    // Hollow central caldera vent
+                    if (Math.abs(x - midX) < 6 && h > 15) {
+                        setCell(x, baseY - h, ELEMENTS.LAVA);
+                    } else {
+                        setCell(x, baseY - h, h % 7 === 0 ? ELEMENTS.OBSIDIAN : ELEMENTS.SAND);
+                    }
+                }
+            }
+            // Ocean pool on the right
+            fillRect(Math.floor(WIDTH * 0.68), Math.floor(HEIGHT * 0.78), Math.floor(WIDTH * 0.30), Math.floor(HEIGHT * 0.21), ELEMENTS.WATER);
+            fillRect(0, HEIGHT - 4, WIDTH, 4, ELEMENTS.WALL);
+        }
+        else if (name === 'acid') {
+            // Three glass/metal beakers testing acid resistance
+            const beakerW = Math.floor(WIDTH * 0.22);
+            const beakerH = Math.floor(HEIGHT * 0.38);
+            const yTop = Math.floor(HEIGHT * 0.48);
+
+            const positions = [
+                { x: Math.floor(WIDTH * 0.10), wall: ELEMENTS.GLASS, fill: ELEMENTS.ACID },
+                { x: Math.floor(WIDTH * 0.39), wall: ELEMENTS.METAL, fill: ELEMENTS.ACID },
+                { x: Math.floor(WIDTH * 0.68), wall: ELEMENTS.WOOD,  fill: ELEMENTS.ACID }
+            ];
+
+            positions.forEach(b => {
+                fillRect(b.x, yTop, 3, beakerH, b.wall);
+                fillRect(b.x + beakerW - 3, yTop, 3, beakerH, b.wall);
+                fillRect(b.x, yTop + beakerH - 3, beakerW, 3, b.wall);
+                fillRect(b.x + 4, yTop + Math.floor(beakerH * 0.35), beakerW - 8, Math.floor(beakerH * 0.6), b.fill);
+            });
+            fillRect(0, HEIGHT - 3, WIDTH, 3, ELEMENTS.WALL);
+        }
+        else if (name === 'terrarium') {
+            // Enclosed glass biodome with water faucet, sand bed, and growing vines
+            const padX = Math.floor(WIDTH * 0.15);
+            const boxW = Math.floor(WIDTH * 0.70);
+            const yTop = Math.floor(HEIGHT * 0.18);
+            const boxH = Math.floor(HEIGHT * 0.75);
+
+            // Glass enclosure
+            fillRect(padX, yTop, boxW, 2, ELEMENTS.GLASS);
+            fillRect(padX, yTop + boxH - 2, boxW, 2, ELEMENTS.WALL);
+            fillRect(padX, yTop, 2, boxH, ELEMENTS.GLASS);
+            fillRect(padX + boxW - 2, yTop, 2, boxH, ELEMENTS.GLASS);
+
+            // Soil & sand bed
+            fillRect(padX + 2, yTop + boxH - 18, boxW - 4, 16, ELEMENTS.SAND);
+            // Seed vines
+            for (let vx = padX + 15; vx < padX + boxW - 15; vx += 14) {
+                fillRect(vx, yTop + boxH - 26, 2, 8, ELEMENTS.PLANT);
+            }
+            // Water sprinkler at top
+            setCell(Math.floor(WIDTH * 0.5), yTop + 6, ELEMENTS.WATER_SRC);
+        }
+        else if (name === 'oilrig') {
+            // Stratified density tank: Saltwater bottom, Pure Water middle, Crude Oil top + Hydrogen pocket
+            const x0 = Math.floor(WIDTH * 0.2);
+            const w = Math.floor(WIDTH * 0.6);
+            const y0 = Math.floor(HEIGHT * 0.25);
+            const h = Math.floor(HEIGHT * 0.65);
+
+            fillRect(x0, y0, 3, h, ELEMENTS.WALL);
+            fillRect(x0 + w - 3, y0, 3, h, ELEMENTS.WALL);
+            fillRect(x0, y0 + h - 3, w, 3, ELEMENTS.WALL);
+
+            // Stratified liquids
+            fillRect(x0 + 3, y0 + Math.floor(h * 0.72), w - 6, Math.floor(h * 0.25), ELEMENTS.SALTWATER);
+            fillRect(x0 + 3, y0 + Math.floor(h * 0.50), w - 6, Math.floor(h * 0.22), ELEMENTS.WATER);
+            fillRect(x0 + 3, y0 + Math.floor(h * 0.32), w - 6, Math.floor(h * 0.18), ELEMENTS.OIL);
+
+            // Floating hydrogen cloud above
+            fillCircle(Math.floor(WIDTH * 0.5), y0 + 14, 12, ELEMENTS.HYDROGEN);
+        }
+        else if (name === 'zerog') {
+            gravityEnabled = false;
+            updateGravityUI();
+            const cx = Math.floor(WIDTH * 0.5);
+            const cy = Math.floor(HEIGHT * 0.5);
+            fillCircle(cx - 35, cy, 14, ELEMENTS.WATER);
+            fillCircle(cx + 35, cy, 14, ELEMENTS.LAVA);
+            fillCircle(cx, cy - 28, 12, ELEMENTS.SAND);
+            fillCircle(cx, cy + 28, 12, ELEMENTS.LIQ_NITRO);
+        }
+    }
+
+    // =========================================================================
+    // 7. BRUSH DRAWING & INTERACTION HANDLERS
+    // =========================================================================
+    function getGridCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = WIDTH / rect.width;
+        const scaleY = HEIGHT / rect.height;
+        return {
+            x: Math.floor((clientX - rect.left) * scaleX),
+            y: Math.floor((clientY - rect.top) * scaleY)
+        };
+    }
+
+    function paintBrush(cx, cy, elId) {
+        const r = brushRadius;
+        const r2 = r * r;
+        const isEraser = (elId === ELEMENTS.EMPTY);
+        const def = DEF_BY_ID[elId];
+
+        for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+                if (dx * dx + dy * dy <= r2) {
+                    const nx = cx + dx;
+                    const ny = cy + dy;
+                    if (!inBounds(nx, ny)) continue;
+
+                    // Spray scatter effect for gases, powders, and liquids (unless radius is 1)
+                    if (!isEraser && r > 2 && def && def.state !== STATE.SOLID) {
+                        if (Math.random() < 0.35) continue;
+                    }
+
+                    const current = grid[ny * WIDTH + nx];
+                    if (isEraser || overwriteMode || current === ELEMENTS.EMPTY) {
+                        setCell(nx, ny, elId);
+                    }
+                }
+            }
+        }
+    }
+
+    // Bresenham line interpolation so fast mouse/touch strokes leave continuous trails
+    function paintStroke(x0, y0, x1, y1, elId) {
+        let dx = Math.abs(x1 - x0);
+        let dy = Math.abs(y1 - y0);
+        let sx = (x0 < x1) ? 1 : -1;
+        let sy = (y0 < y1) ? 1 : -1;
+        let err = dx - dy;
+
+        while (true) {
+            paintBrush(x0, y0, elId);
+            if (x0 === x1 && y0 === y1) break;
+            let e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x0 += sx; }
+            if (e2 < dx)  { err += dx; y0 += sy; }
+        }
+    }
+
+    // Brush cursor overlay updates
+    const brushCursorEl = document.getElementById('brushCursor');
+    function updateBrushCursor(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+            brushCursorEl.classList.add('hidden');
+            return;
+        }
+        const pixelScale = rect.width / WIDTH;
+        const diameter = Math.max(6, brushRadius * 2 * pixelScale);
+        brushCursorEl.style.width = `${diameter}px`;
+        brushCursorEl.style.height = `${diameter}px`;
+        brushCursorEl.style.left = `${clientX}px`;
+        brushCursorEl.style.top = `${clientY}px`;
+        brushCursorEl.classList.remove('hidden');
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        isPointerDown = true;
+        pointerButton = e.button;
+        const pos = getGridCoords(e.clientX, e.clientY);
+        lastGridX = pos.x;
+        lastGridY = pos.y;
+        const activeEl = (pointerButton === 2) ? ELEMENTS.EMPTY : selectedElement;
+        paintBrush(pos.x, pos.y, activeEl);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+        updateBrushCursor(e.clientX, e.clientY);
+        const pos = getGridCoords(e.clientX, e.clientY);
+        hoverGridX = pos.x;
+        hoverGridY = pos.y;
+        updateHoverHUD();
+
+        if (!isPointerDown) return;
+        const activeEl = (pointerButton === 2) ? ELEMENTS.EMPTY : selectedElement;
+        paintStroke(lastGridX, lastGridY, pos.x, pos.y, activeEl);
+        lastGridX = pos.x;
+        lastGridY = pos.y;
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+        isPointerDown = false;
+        lastGridX = -1;
+        lastGridY = -1;
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+        brushCursorEl.classList.add('hidden');
+    });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Scroll wheel to adjust brush radius
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 1 : -1;
+        brushRadius = Math.max(1, Math.min(20, brushRadius + delta));
+        document.getElementById('brushSlider').value = brushRadius;
+        document.getElementById('brushSizeVal').textContent = `${brushRadius} px`;
+        updateBrushCursor(e.clientX, e.clientY);
+    }, { passive: false });
+
+    // =========================================================================
+    // 8. UI PALETTE & CONTROLS BINDING
+    // =========================================================================
+    function buildPaletteUI() {
+        const paletteContainer = document.getElementById('paletteContainer');
+        paletteContainer.innerHTML = '';
+
+        const categories = ['Solids', 'Powders', 'Liquids', 'Gases', 'Energy & Life'];
+
+        categories.forEach(cat => {
+            const items = ELEMENT_DEFS.filter(d => d.category === cat);
+            const section = document.createElement('div');
+            section.innerHTML = `
+                <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
+                    <span>${cat}</span>
+                    <span class="text-[10px] font-mono text-slate-600">${items.length}</span>
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5" data-cat="${cat}"></div>
+            `;
+            const gridBox = section.querySelector('div');
+
+            items.forEach(el => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.elId = el.id;
+                btn.className = `element-btn flex items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-900/90 border border-slate-800 text-left hover:border-slate-600 ${el.id === selectedElement ? 'active' : ''}`;
+                const rgb = `rgb(${el.color[0]}, ${el.color[1]}, ${el.color[2]})`;
+                btn.innerHTML = `
+                    <span class="w-3.5 h-3.5 rounded-sm shrink-0 border border-white/20 shadow-sm" style="background-color: ${rgb}"></span>
+                    <span class="text-xs font-medium text-slate-200 truncate">${el.name}</span>
+                `;
+                btn.addEventListener('click', () => selectElement(el.id));
+                gridBox.appendChild(btn);
+            });
+
+            paletteContainer.appendChild(section);
+        });
+
+        selectElement(selectedElement);
+    }
+
+    function selectElement(elId) {
+        selectedElement = elId;
+        const def = DEF_BY_ID[elId];
+
+        document.querySelectorAll('.element-btn').forEach(btn => {
+            if (parseInt(btn.dataset.elId, 10) === elId) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+
+        // Update active element info card
+        const rgb = `rgb(${def.color[0]}, ${def.color[1]}, ${def.color[2]})`;
+        document.getElementById('activeSwatch').style.backgroundColor = rgb;
+        document.getElementById('activeName').textContent = def.name;
+        document.getElementById('activeCategoryBadge').textContent = def.category;
+        document.getElementById('activeDesc').textContent = def.desc;
+    }
+
+    function updateHoverHUD() {
+        if (!inBounds(hoverGridX, hoverGridY)) return;
+        const el = grid[hoverGridY * WIDTH + hoverGridX];
+        const def = DEF_BY_ID[el] || DEF_BY_ID[ELEMENTS.EMPTY];
+        document.getElementById('hudHoverName').textContent = def.name;
+        document.getElementById('hudHoverSwatch').style.backgroundColor = `rgb(${def.color[0]}, ${def.color[1]}, ${def.color[2]})`;
+    }
+
+    function updateGravityUI() {
+        const dot = document.getElementById('gravityDot');
+        const txt = document.getElementById('txtGravity');
+        if (gravityEnabled) {
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]';
+            txt.textContent = '1G';
+        } else {
+            dot.className = 'w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_6px_#c084fc]';
+            txt.textContent = '0G';
+        }
+    }
+
+    // Header & Sidebar Control Listeners
+    document.getElementById('btnPlayPause').addEventListener('click', () => {
+        isRunning = !isRunning;
+        document.getElementById('iconPause').classList.toggle('hidden', !isRunning);
+        document.getElementById('iconPlay').classList.toggle('hidden', isRunning);
+        document.getElementById('txtPlayPause').textContent = isRunning ? 'Pause' : 'Resume';
+    });
+
+    document.getElementById('btnStep').addEventListener('click', () => {
+        if (isRunning) {
+            document.getElementById('btnPlayPause').click();
+        }
+        stepSimulation();
+        renderSimulation();
+    });
+
+    document.getElementById('btnGravity').addEventListener('click', () => {
+        gravityEnabled = !gravityEnabled;
+        updateGravityUI();
+    });
+
+    document.getElementById('btnClear').addEventListener('click', () => {
+        clearChamber();
+        document.getElementById('presetSelect').value = 'empty';
+    });
+
+    document.getElementById('presetSelect').addEventListener('change', (e) => {
+        loadPreset(e.target.value);
+    });
+
+    document.getElementById('brushSlider').addEventListener('input', (e) => {
+        brushRadius = parseInt(e.target.value, 10);
+        document.getElementById('brushSizeVal').textContent = `${brushRadius} px`;
+    });
+
+    document.getElementById('btnReplaceMode').addEventListener('click', () => {
+        overwriteMode = !overwriteMode;
+        const txt = document.getElementById('txtReplace');
+        txt.textContent = overwriteMode ? 'ON' : 'OFF';
+        txt.className = overwriteMode ? 'text-sky-400 font-bold' : 'text-slate-500';
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            document.getElementById('btnPlayPause').click();
+        } else if (e.code === 'ArrowRight') {
+            document.getElementById('btnStep').click();
+        } else if (e.key === 'c' || e.key === 'C') {
+            document.getElementById('btnClear').click();
+        } else if (e.key === 'e' || e.key === 'E') {
+            selectElement(ELEMENTS.EMPTY);
+        }
+    });
+
+    // =========================================================================
+    // 9. MAIN ANIMATION LOOP & WINDOW RESIZE
+    // =========================================================================
+    function mainLoop(now) {
+        if (isRunning) {
+            stepSimulation();
+        }
+        renderSimulation();
+        updateHoverHUD();
+
+        // Update FPS & Particle count telemetry every 400ms
+        framesSinceLastFps++;
+        if (now - lastFpsTime >= 400) {
+            const fps = Math.round((framesSinceLastFps * 1000) / (now - lastFpsTime));
+            document.getElementById('hudFps').textContent = Math.min(60, fps);
+            document.getElementById('hudParticles').textContent = activeParticleCount.toLocaleString();
+            framesSinceLastFps = 0;
+            lastFpsTime = now;
+        }
+
+        requestAnimationFrame(mainLoop);
+    }
+
+    window.addEventListener('resize', () => {
+        const currentPreset = document.getElementById('presetSelect').value;
+        initGridDimensions();
+        loadPreset(currentPreset);
+    });
+
+    window.onload = function () {
+        initGridDimensions();
+        buildPaletteUI();
+        loadPreset('volcano');
+        requestAnimationFrame(mainLoop);
+    };
+    </script>
+</body>
+</html>
