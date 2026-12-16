@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Moneta Arcade - Games Shop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- top bar: logo + who is logged in -->
+  <header class="topbar">
+    <a class="logo" href="index.html">
+      <span class="logo-coin">M</span> Moneta <span class="logo-arcade">Arcade</span>
+    </a>
+    <div id="userBox" class="user-box"></div>
+  </header>
+
+  <main>
+    <!-- hero: what the shop is about -->
+    <section class="hero">
+      <div class="hero-text">
+        <p class="hero-kicker">★ GRADE 10 ENGLISH PROJECT ★</p>
+        <h1>The game shop that runs on <span class="hl">moneta</span>.</h1>
+        <p class="hero-sub">
+          No real money here! Register, get <strong>500 moneta</strong> for free, buy a game,
+          and play it right in your browser.
+        </p>
+        <ul class="hero-tags">
+          <li>6 real games</li>
+          <li>Play money only</li>
+          <li>Built by Romeo</li>
+        </ul>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-cabinet">
+          <div class="hero-screen">🪙</div>
+          <div class="hero-joystick">
+            <div class="hero-stick"></div>
+            <div class="hero-btnrow"><span></span><span></span><span></span></div>
+          </div>
+        </div>
+        <div class="hero-sticker">PRESS START!</div>
+      </div>
+    </section>
+
+    <!-- ticket booth: login with username and password -->
+    <section id="authBox" class="panel auth-panel">
+      <div class="auth-copy">
+        <h2>🎟️ Ticket booth</h2>
+        <p>Log in to buy games and press Play. New here? <a href="register.html">Register and get 500 moneta</a>.</p>
+      </div>
+      <form id="loginForm" class="auth-form">
+        <input id="loginName" type="text" placeholder="Username" autocomplete="username" required>
+        <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary">Log in</button>
+      </form>
+    </section>
+
+    <!-- staff room: only the developer sees this (filled by js/devpanel.js) -->
+    <section id="devPanel" class="panel dev-panel" hidden></section>
+
+    <!-- the shop shelf: all games come from the database -->
+    <section class="shop">
+      <div class="shop-head">
+        <h2>🕹️ Game shelf</h2>
+        <div class="tabs" id="tabs">
+          <button class="tab active" data-filter="all" type="button">All games</button>
+          <button class="tab" data-filter="owned" type="button">My games</button>
+        </div>
+      </div>
+      <div id="gameGrid" class="game-grid">
+        <p class="loading">Loading games...</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Moneta Arcade · Made by Romeo · Grade 10 English project · Moneta is play money, not real money.
+  </footer>
+
+  <!-- game cabinet: opens when a game is played -->
+  <div id="gameModal" class="modal" hidden>
+    <div class="cabinet">
+      <div class="cabinet-top">
+        <h2 id="gameTitle">Game</h2>
+        <button id="gameClose" class="btn btn-small btn-ghost" type="button">✕ Close</button>
+      </div>
+      <p id="gameHowto" class="howto"></p>
+      <div class="screen">
+        <canvas id="gameCanvas" width="480" height="480"></canvas>
+      </div>
+      <div class="cabinet-bottom">
+        <div class="game-meta">
+          <span id="gameScore" class="score">Score: 0</span>
+          <span id="gameStatus" class="status"></span>
+        </div>
+        <button id="gameRestart" class="btn btn-small btn-primary" type="button">↻ Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- libraries first, then the page script -->
+  <script src="js/shop-api.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/devpanel.js"></script>
+  <script>
+    // ============================================================
+    // Page script: shows the shop, login, buying and the game box.
+    // ============================================================
+
+    const GAME_ICONS = { 1: '🐍', 2: '🔢', 3: '🃏', 4: '🧱', 5: '❌', 6: '🚀' };
+    const GAME_KEYS = { 1: 'snake', 2: '2048', 3: 'memory', 4: 'bricks', 5: 'tictactoe', 6: 'space' };
+
+    const state = {
+      products: [],
+      filter: 'all',
+      user: ShopAPI.getUser(),
+    };
+
+    // Make text safe before we put it in HTML.
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+    }
+
+    // Small message at the bottom of the screen.
+    function toast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.hidden = false;
+      clearTimeout(el.timer);
+      el.timer = setTimeout(() => { el.hidden = true; }, 2800);
+    }
+
+    // ----- top bar and login box -----
+    function renderUser() {
+      const box = document.getElementById('userBox');
+      const user = state.user;
+      document.getElementById('authBox').hidden = !!user;
+
+      if (!user) {
+        box.innerHTML = '<span class="guest-note">Not logged in · browse only</span>';
+        renderDevPanel([], loadProducts); // hides the panel
+        return;
+      }
+
+      box.innerHTML =
+        '<span class="hello">👋 <strong>' + escapeHtml(user.username) + '</strong></span>' +
+        (user.role === 'dev' ? '<span class="dev-badge">★ DEVELOPER</span>' : '') +
+        '<span class="wallet" title="Your moneta">🪙 ' + user.moneta + '</span>' +
+        '<button class="btn btn-small btn-light" id="logoutBtn" type="button">Log out</button>';
+
+      document.getElementById('logoutBtn').onclick = () => {
+        closeGame();
+        ShopAPI.logout();
+        state.user = null;
+        renderUser();
+        renderShop();
+        toast('You are logged out.');
+      };
+
+      // The developer sees the price panel (hidden for normal players).
+      renderDevPanel(state.products, loadProducts);
+    }
+
+    // ----- the game cards -----
+    function renderShop() {
+      const grid = document.getElementById('gameGrid');
+      const user = state.user;
+      let list = state.products;
+
+      if (state.filter === 'owned') {
+        if (!user) {
+          grid.innerHTML = '<p class="empty">Log in to see your games.</p>';
+          return;
+        }
+        list = list.filter((p) => user.owned.includes(p.id));
+        if (!list.length) {
+          grid.innerHTML = '<p class="empty">You have no games yet. Buy one from "All games"!</p>';
+          return;
+        }
+      }
+
+      grid.innerHTML = list.map((p) => {
+        const owned = !!user && user.owned.includes(p.id);
+        let action;
+
+        if (!user) {
+          action = '<button class="btn btn-locked" disabled type="button">🔒 Log in to buy</button>';
+        } else if (owned) {
+          action = '<button class="btn btn-teal" data-play="' + p.id + '" type="button">▶ Play now</button>';
+        } else if (user.moneta >= p.price) {
+          action = '<button class="btn btn-primary" data-buy="' + p.id + '" type="button">Buy for ' + p.price + ' 🪙</button>';
+        } else {
+          action = '<button class="btn btn-locked" disabled type="button">Need ' + (p.price - user.moneta) + ' more 🪙</button>';
+        }
+
+        return '<article class="game-card ' + (owned ? 'owned' : '') + (user ? '' : ' locked') + '">' +
+          '<div class="card-art art-' + p.id + '"><span>' + (GAME_ICONS[p.id] || '🎮') + '</span>' +
+            (owned ? '<em class="ribbon">✓ Owned</em>' : '') +
+          '</div>' +
+          '<div class="card-body">' +
+            '<span class="genre">' + escapeHtml(p.genre) + '</span>' +
+            '<h3>' + escapeHtml(p.name) + '</h3>' +
+            '<p class="desc">' + escapeHtml(p.description) + '</p>' +
+            '<div class="card-foot">' +
+              '<span class="price">🪙 ' + p.price + '</span>' +
+              action +
+            '</div>' +
+          '</div>' +
+        '</article>';
+      }).join('');
+
+      grid.querySelectorAll('[data-buy]').forEach((btn) => {
+        btn.onclick = () => buyGame(Number(btn.dataset.buy));
+      });
+      grid.querySelectorAll('[data-play]').forEach((btn) => {
+        btn.onclick = () => playGame(Number(btn.dataset.play));
+      });
+    }
+
+    // ----- buying a game with moneta -----
+    async function buyGame(id) {
+      const product = state.products.find((p) => p.id === id);
+      try {
+        const user = await ShopAPI.buy(id); // the server takes the moneta and saves the order
+        ShopAPI.saveUser(user);
+        state.user = user;
+        renderUser();
+        renderShop();
+        toast(product.name + ' is yours! Press "Play now".');
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    // ----- opening a game -----
+    function playGame(id) {
+      const user = state.user;
+      if (!user) {
+        toast('Please log in first.');
+        return;
+      }
+      if (!user.owned.includes(id)) {
+        toast('Buy this game first, then play it.');
+        return;
+      }
+      if (!GAME_KEYS[id]) {
+        toast('This game is not ready yet.');
+        return;
+      }
+      openGame(GAME_KEYS[id]);
+    }
+
+    // ----- loading the products from the backend -----
+    async function loadProducts() {
+      try {
+        state.products = await ShopAPI.getProducts();
+        renderShop();
+        renderDevPanel(state.products, loadProducts);
+      } catch (err) {
+        document.getElementById('gameGrid').innerHTML =
+          '<p class="empty">Could not load the games. Is server.py running? (' + escapeHtml(err.message) + ')</p>';
+      }
+    }
+
+    // ----- login form -----
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('loginName').value.trim();
+      const password = document.getElementById('loginPass').value;
+      try {
+        const user = await ShopAPI.login(username, password);
+        ShopAPI.saveUser(user);
+        state.user = user;
+        e.target.reset();
+        renderUser();
+        renderShop();
+        toast('Welcome, ' + user.username + '!');
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    // ----- tabs: all games / my games -----
+    document.getElementById('tabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      state.filter = tab.dataset.filter;
+      document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
+      renderShop();
+    });
+
+    // ----- start the page -----
+    async function start() {
+      await loadProducts();
+      if (state.user) {
+        try {
+          state.user = await ShopAPI.me(); // get fresh moneta and games from the server
+          ShopAPI.saveUser(state.user);
+        } catch (err) {
+          ShopAPI.logout();
+          state.user = null;
+        }
+      }
+      renderUser();
+      renderShop();
+    }
+
+    start();
+  </script>
+</body>
+</html>

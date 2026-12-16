@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Moneta Arcade - Register</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="register-page">
+
+  <header class="topbar">
+    <a class="logo" href="index.html">
+      <span class="logo-coin">M</span> Moneta <span class="logo-arcade">Arcade</span>
+    </a>
+    <div class="user-box">
+      <a class="btn btn-small btn-light" href="index.html">← Back to shop</a>
+    </div>
+  </header>
+
+  <main class="register-main">
+    <section class="panel register-card">
+      <div class="register-head">
+        <div class="big-coin">M</div>
+        <div>
+          <h1>New player?</h1>
+          <p>Make an account and get <strong>500 moneta</strong> to spend in the arcade.</p>
+        </div>
+      </div>
+
+      <form id="registerForm" class="auth-form stacked">
+        <label for="regName">Username</label>
+        <input id="regName" type="text" placeholder="e.g. romeo_10" autocomplete="username" required minlength="3" maxlength="20">
+        <p class="hint">3 to 20 letters, numbers or _</p>
+
+        <label for="regPass">Password</label>
+        <input id="regPass" type="password" placeholder="At least 4 characters" autocomplete="new-password" required minlength="4">
+
+        <label for="regPass2">Repeat password</label>
+        <input id="regPass2" type="password" placeholder="Type it again" autocomplete="new-password" required minlength="4">
+
+        <p id="regError" class="form-error" hidden></p>
+
+        <button class="btn btn-primary btn-big" type="submit">Create my account →</button>
+      </form>
+
+      <p class="register-foot">Already have an account? <a href="index.html">Log in on the main page</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Moneta Arcade · Made by Romeo · Grade 10 English project · Moneta is play money, not real money.
+  </footer>
+
+  <script src="js/shop-api.js"></script>
+  <script>
+    // Registration page: send the new account to server.py, then go to the shop.
+    const form = document.getElementById('registerForm');
+    const errorBox = document.getElementById('regError');
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+
+      const username = document.getElementById('regName').value.trim();
+      const password = document.getElementById('regPass').value;
+      const repeat = document.getElementById('regPass2').value;
+
+      if (password !== repeat) {
+        showError('The two passwords are not the same.');
+        return;
+      }
+
+      const button = form.querySelector('button');
+      button.disabled = true;
+      try {
+        const user = await ShopAPI.register(username, password); // 201 + new user with 500 moneta
+        ShopAPI.saveUser(user); // log the new player in
+        window.location.href = 'index.html';
+      } catch (err) {
+        showError(err.message);
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
