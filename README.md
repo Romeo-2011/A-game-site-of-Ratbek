@@ -37,9 +37,9 @@ Moneta Arcade is my online games shop. A player registers, gets **500 moneta** f
 |------|------|--------------|
 | `index.html` | Frontend | The main shop page: login box, user bar with moneta balance, game cards with Buy / Play buttons, the game box (cabinet) for playing, and the small script that shows everything. |
 | `css/style.css` | Frontend | My own arcade style: paper background with dots, thick ink borders, hard shadows, orange / yellow / teal colours. No template was used. |
-| `js/shop-api.js` | Frontend | One small helper that talks to the backend with `fetch()`. It has functions for products, register, login, me, buy and setPrice, and it keeps the logged-in user in `localStorage`. |
+| `js/shop-api.js` | Frontend | One small helper that talks to the backend with `fetch()`. It has functions for products, register, login, me, buy, setPrice and ownerData, and it keeps the logged-in user in `localStorage`. |
 | `register.html` | Frontend | The sign-up page. The new player types a username and a password twice. After a correct registration the page logs the player in and goes to `index.html`. |
-| `server.py` | Backend | Python server (`http.server` + `sqlite3`). It sends the web files and answers the API: `GET /api/products`, `GET /api/me`, `POST /api/register`, `POST /api/login`, `POST /api/buy`, `POST /api/price`. It hashes passwords with `hashlib.sha256` and checks all the rules. |
+| `server.py` | Backend | Python server (`http.server` + `sqlite3`). It sends the web files and answers the API: `GET /api/products`, `GET /api/me`, `GET /api/owner`, `POST /api/register`, `POST /api/login`, `POST /api/buy`, `POST /api/price`. It hashes passwords with `hashlib.sha256` and checks all the rules. |
 | `database.sql` | Database | The SQL file that creates the 3 tables (`products`, `users`, `orders`) and inserts my 8 games and one example order. |
 | `shop.db` | Database | The real SQLite database, generated from `database.sql`. The server reads the products, users and orders from this file. |
 | `js/games.js` | Frontend | The 6 small playable mini-games: Snake Classic, 2048, Memory Match, Brick Breaker, Tic-Tac-Toe vs Computer, Space Dodger. They all draw on one 480 x 480 canvas. |
