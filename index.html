@@ -440,7 +440,13 @@
               '<button class="btn btn-small btn-yellow" data-save="' + p.id + '" type="button">Save</button>' +
             '</div>'
           ).join('') +
-        '</div>';
+        '</div>' +
+        '<h2 class="dev-sub">👥 Players</h2>' +
+        '<p>Every account saved by the shop. Passwords are stored only as hashes, so they are not shown.</p>' +
+        '<div id="ownerUsers" class="dev-table-wrap"><p class="empty">Loading players...</p></div>' +
+        '<h2 class="dev-sub">🧾 Orders</h2>' +
+        '<p>Every purchase, newest first.</p>' +
+        '<div id="ownerOrders" class="dev-table-wrap"><p class="empty">Loading orders...</p></div>';
 
       panel.querySelectorAll('[data-save]').forEach((btn) => {
         btn.onclick = async () => {
@@ -461,6 +467,41 @@
           }
         };
       });
+
+      loadOwnerTables();
+    }
+
+    // ----- owner tables: players and orders -----
+    function buildUsersTable(users) {
+      if (!users.length) return '<p class="empty">No players yet.</p>';
+      let html = '<table class="dev-table"><thead><tr><th>ID</th><th>Username</th><th>Moneta</th><th>Role</th><th>Games bought</th></tr></thead><tbody>';
+      users.forEach((u) => {
+        html += '<tr><td>' + u.id + '</td><td>' + escapeHtml(u.username) + '</td><td>🪙 ' + u.moneta + '</td><td>' + escapeHtml(u.role) + '</td><td>' + u.games_bought + '</td></tr>';
+      });
+      return html + '</tbody></table>';
+    }
+
+    function buildOrdersTable(orders) {
+      if (!orders.length) return '<p class="empty">No orders yet.</p>';
+      let html = '<table class="dev-table"><thead><tr><th>ID</th><th>Player</th><th>Game</th><th>Qty</th><th>Date</th></tr></thead><tbody>';
+      orders.forEach((o) => {
+        html += '<tr><td>' + o.id + '</td><td>' + escapeHtml(o.username) + ' (#' + o.user_id + ')</td><td>' + escapeHtml(o.product_name) + '</td><td>' + o.quantity + '</td><td>' + escapeHtml(o.created_at) + '</td></tr>';
+      });
+      return html + '</tbody></table>';
+    }
+
+    async function loadOwnerTables() {
+      const usersBox = document.getElementById('ownerUsers');
+      const ordersBox = document.getElementById('ownerOrders');
+      if (!usersBox || !ordersBox) return;
+      try {
+        const data = await ShopAPI.ownerData();
+        usersBox.innerHTML = buildUsersTable(data.users || []);
+        ordersBox.innerHTML = buildOrdersTable(data.orders || []);
+      } catch (err) {
+        usersBox.innerHTML = '<p class="empty">Could not load players: ' + escapeHtml(err.message) + '</p>';
+        ordersBox.innerHTML = '';
+      }
     }
 
     // ----- start the page -----
