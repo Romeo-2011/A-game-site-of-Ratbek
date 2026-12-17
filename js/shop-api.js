@@ -61,4 +61,7 @@ const ShopAPI = {
   setPrice(productId, price) {
     return this.request('/api/price', 'POST', { product_id: productId, price });
   },
+  ownerData() {
+    return this.request('/api/owner');
+  },
 };

@@ -121,6 +121,23 @@ class ShopHandler(BaseHTTPRequestHandler):
                     return self.send_json(401, {"error": "Please log in again."})
                 return self.send_json(200, user_json(conn, user["id"]))
 
+        if path == "/api/owner":
+            with closing(connect()) as conn:
+                user = self.get_user(conn)
+                if user is None or user["role"] != "dev":
+                    return self.send_json(403, {"error": "Only the shop owner can see players."})
+                users = [dict(r) for r in conn.execute(
+                    "SELECT u.id, u.username, u.moneta, u.role, COUNT(o.id) AS games_bought "
+                    "FROM users u LEFT JOIN orders o ON o.user_id = u.id "
+                    "GROUP BY u.id ORDER BY u.id")]
+                orders = [dict(r) for r in conn.execute(
+                    "SELECT o.id, o.user_id, u.username, o.product_id, p.name AS product_name, "
+                    "o.quantity, o.created_at FROM orders o "
+                    "JOIN users u ON u.id = o.user_id "
+                    "JOIN products p ON p.id = o.product_id "
+                    "ORDER BY o.id DESC")]
+            return self.send_json(200, {"users": users, "orders": orders})
+
         if path.startswith("/api/"):
             return self.send_json(404, {"error": "Unknown API address."})
 
