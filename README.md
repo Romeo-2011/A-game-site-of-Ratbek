@@ -46,15 +46,50 @@ Moneta Arcade is my online games shop. A player registers, gets **500 moneta** f
 | `games/elemental-lab.html` | Frontend | The Elemental Alchemy Lab game page. You paint sand, water, fire, lava and acid and watch the physics sandbox. |
 | `games/pixel-boss-rush.html` | Frontend | The Pixel Boss Rush game page. You pick a hero class and fight ten pixel bosses, alone with AI allies or with friends in a room. |
 | `games/pbr/part-01.js` ... `part-05.js` | Frontend | The code for Pixel Boss Rush, split into 5 small files that the game page loads. |
-| `images/diagram.png` | Image | My diagram that shows how the frontend, the backend and the database talk to each other. |
-| `images/database.png` | Image | My diagram of the 3 database tables, their keys and the links between them. |
 | `README.md` | Documentation | This file: how to play, my files, the diagrams, the database answers, the SQL queries and my answers in my own words. |
 
 ---
 
 ## 2. Diagram
 
-![Moneta Arcade diagram](images/diagram.png)
+This is the tree of my project. The top part is the frontend (what the user sees). The bottom part is the backend and the database (what the server uses).
+
+```
+moneta-arcade/
+├── index.html                 # Frontend: main shop page
+├── register.html              # Frontend: sign-up page
+├── css/
+│   └── style.css              # Frontend: arcade style
+├── js/
+│   ├── shop-api.js            # Frontend: talks to the backend with fetch()
+│   └── games.js               # Frontend: the 6 small games
+├── games/
+│   ├── elemental-lab.html     # Frontend: Elemental Alchemy Lab
+│   ├── pixel-boss-rush.html   # Frontend: Pixel Boss Rush
+│   └── pbr/
+│       └── part-01.js ... part-05.js   # Frontend: Pixel Boss Rush code
+├── server.py                  # Backend: Python server and API routes
+├── database.sql               # Database: creates the 3 tables
+└── shop.db                    # Database: the real SQLite file
+```
+
+And this is how the parts talk to each other:
+
+```
+Frontend (index.html, register.html, js/shop-api.js)
+        |
+        |  fetch() request (JSON)
+        v
+Backend (server.py)
+        |
+        |  SQL query
+        v
+Database (shop.db, made from database.sql)
+        |
+        |  rows back, then JSON response
+        v
+Frontend shows the answer to the user
+```
 
 **My diagram in words:** The frontend files (`index.html`, `register.html`, `js/shop-api.js`) send a request to the backend (`server.py`) with `fetch()`. The backend asks the database (`shop.db`, made from `database.sql`) with an SQL query, gets the rows back, and sends a JSON response to the frontend, which shows it to the user.
 
@@ -62,7 +97,29 @@ Moneta Arcade is my online games shop. A player registers, gets **500 moneta** f
 
 ## 3. Database
 
-![Moneta Arcade database](images/database.png)
+```
+shop.db
+├── products
+│   ├── id                  # primary key
+│   ├── name
+│   ├── price
+│   ├── genre
+│   └── description
+├── users
+│   ├── id                  # primary key
+│   ├── username
+│   ├── password            # sha256 hash, never the real password
+│   ├── moneta
+│   └── role
+└── orders
+    ├── id                  # primary key
+    ├── user_id             # foreign key -> users.id
+    ├── product_id          # foreign key -> products.id
+    ├── quantity
+    └── created_at
+```
+
+`orders` connects `users` and `products`: one row in `orders` means "this user bought this product".
 
 **Question 1: What does each table store?**
 
